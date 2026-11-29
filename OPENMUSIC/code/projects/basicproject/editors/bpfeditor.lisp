@@ -603,17 +603,19 @@
     (setf (grid-color self) color)
   (om-invalidate-view self)))
 
+
 (defmethod set-units-ruler ((self bpfpanel) (ruler ruler)) 
-   (let* ((durruler (max 1 
-                         (if (equal (axe ruler) 'x)
-                             (abs (- (second (rangex self)) (first (rangex self))))
-                           (abs (- (second (rangey self)) (first (rangey self)))))))
-          (base10 (floor (log durruler 10))))
-     (if (graph-p self)
-     (setf (zoom ruler) 1)
-     (setf (zoom ruler) (max 1 (expt 10 (- base10 1)))))
-     (om-invalidate-view self t)
-     ))
+  (let* ((durruler (max 1 
+                        (if (equal (axe ruler) 'x)
+                            (abs (- (second (rangex self)) (first (rangex self))))
+                          (abs (- (second (rangey self)) (first (rangey self)))))))
+         (base10 (floor (log durruler 10))))
+    (if (graph-p self)
+        (setf (zoom ruler) (/ (max 1 (expt 10 (- base10 1))) 10))
+      (setf (zoom ruler) (max 1 (expt 10 (- base10 1)))))
+    (om-invalidate-view self t)
+    ))
+
 
 (defmethod update-rulers ((self bpfpanel))
   (let* ((rulerx (rulerx self))
