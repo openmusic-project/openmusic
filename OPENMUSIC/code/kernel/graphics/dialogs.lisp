@@ -268,10 +268,17 @@ External Libraries:
                                                (declare (ignore item))
                                                (show-extra-credits)    
                                                )))
+         (hiddenbutton2 (om-make-view 'om-icon-button 
+                                     :icon1 "transparent" :icon2 "transparent"
+                                     :position (om-make-point 60 65) :size (om-make-point 260 20) 
+                                     :action (om-dialog-item-act item
+                                               (declare (ignore item))
+                                               (show-extra-credits2)    
+                                               )))
          )
     (when credits 
       (om-add-subviews view
-                       hiddenbutton
+                       hiddenbutton hiddenbutton2
                        (om-make-dialog-item 'om-static-text  
                                             (om-make-point 390 20)
                                             (om-make-point 342 600) ;here
@@ -338,7 +345,30 @@ External Libraries:
         win
         ))
 
-
+(defun show-extra-credits2 ()
+  (let* ((view (om-make-view 'xtra-splash-screen
+                             :thepict *graph-extra-pres2*
+                             ;:bg-color *om-red-color*
+                             :size (om-make-point 745 598)
+                             ))
+         (win (om-make-window 'about-xtra-window 
+                              :window-title "RepMus people"
+                              :close t
+                              :minimize nil
+                              :maximize nil
+                              :resizable nil
+                               ; :position :centered 
+                              :size (om-view-size view)))
+         (legende (om-make-dialog-item  'om-static-text (om-make-point 80 572) (om-make-point 745 598) 
+                                        "RepMus Team: Karin Haddad, Carlos Augusto Agon and Gerard \"El Jefe\" Assayag"           
+                                        :font *om-default-font4*
+                                        :bg-color *om-window-def-color*)))
+    (om-add-subviews win view legende)
+    (setf *xtra-splash-screen* win)
+	;(om-show-window win)
+    (om-select-window win)
+    win
+    ))
 
 ;;;;;
 ;;;=======================
