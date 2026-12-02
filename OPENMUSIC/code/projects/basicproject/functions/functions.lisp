@@ -999,3 +999,46 @@ functions concatenated together inside.
                           (mapcar 'second points)
                           (type-of self1) 
                           (decimals self1))))
+;;;BPC
+
+(defun cross-2d (a b)
+  (- (* (first a) (second b))
+     (* (second a) (first b))))
+
+(defun bpc-intersections (curve1 curve2)
+  "curve1 and curve2 are point-pairs"
+  (let ((result nil)
+        (eps 1e-10))
+    (loop for p1 in curve1
+          for p2 in (rest curve1) do
+      (loop for q1 in curve2
+            for q2 in (rest curve2) do
+        (let* ((r (list (- (first p2) (first p1))
+                        (- (second p2) (second p1))))
+               (s (list (- (first q2) (first q1))
+                        (- (second q2) (second q1))))
+               (qp (list (- (first q1) (first p1))
+                         (- (second q1) (second p1))))
+               (d (cross-2d r s)))
+          (when (> (abs d) eps)
+            (let ((t1 (/ (cross-2d qp s) d))
+                  (t2 (/ (cross-2d qp r) d)))
+              (when (and (>= t1 (- eps))
+                         (<= t1 (+ 1 eps))
+                         (>= t2 (- eps))
+                         (<= t2 (+ 1 eps)))
+                (push
+                 (list (+ (first p1) (* t1 (first r)))
+                       (+ (second p1) (* t1 (second r))))
+                 result)))))))
+    (reverse result)))
+
+(defmethod! bpf-intersect ((self1 bpc)  (self2 bpc))
+  (let* ((pt1 (point-pairs self1))
+         (pt2 (point-pairs self2))
+         (inter (bpc-intersections pt1 pt2)))
+    (simple-bpf-from-list (mapcar 'car inter)
+                          (mapcar 'second inter)
+                          (type-of self1) 
+                          (decimals self1))))
+
