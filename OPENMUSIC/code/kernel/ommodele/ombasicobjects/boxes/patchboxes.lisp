@@ -806,6 +806,18 @@ for all boxes in the patch after an evaluation.#ev-once-p#")
 (defmethod get-object-insp-name ((self OMBoxEditCall)) "Editor")
 (defmethod get-input-class-frame ((self OMBoxEditCall)) 'input-funboxframe)
 
+(defmethod (setf name) :after (new-name (self OMBoxEditCall))
+  (when (and (slot-boundp self 'value)
+	     (typep (value self) 'named-object))
+    (set-name (value self) new-name)))
+
+;; auto-lock copy/pasted boxes?
+
+(defmethod omNG-copy :around ((self OMBoxEditCall))
+  (let ((form (call-next-method)))
+    `(let ((copy ,form))
+       (setf (allow-lock copy) "x")
+       copy)))
 
 (defvar *instance-to-load* nil)
 
