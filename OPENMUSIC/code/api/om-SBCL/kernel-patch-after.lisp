@@ -1,5 +1,109 @@
 (in-package :om)
 
+;; kernel/ommodele/ombasicobjects/omworkspace.lisp: LOAD-MODIF-PATCHES.
+(defun load-modif-patches ()
+  "Compile and load the init patches in name order; one dialog reports every patch that failed."
+  (let ((folder (get-init-patches-folder))
+        (reports nil))
+    (om-with-redefinition-warnings nil
+      (om-with-compiler-warnings nil
+        (om-with-load-verbose nil
+          (check-folder folder)
+          (let* ((sources (om-directory folder :type "lisp" :files t :directories nil))
+                 (source-names (loop for source in sources
+                                     for name = (pathname-name source)
+                                     collect name
+                                     collect (concatenate 'string name ".om-cr")))
+                 (compiled (remove-if (lambda (fasl)
+                                        (member (pathname-name fasl) source-names :test #'string-equal))
+                                      (om-directory folder :type *om-compiled-type*
+                                                           :files t :directories nil))))
+            (dolist (file (sort (append sources compiled) #'string< :key #'pathname-name))
+              (let ((lisp-p (string-equal (pathname-type file) "lisp")))
+                (block load-patch
+                  (handler-bind
+                      ((file-error
+                         (lambda (condition)
+                           ;; A folder that cannot hold the compiled file: load the source, as the kernel does.
+                           (let ((target (file-error-pathname condition)))
+                             (when (and target
+                                        (string-equal (pathname-type
+                                                       (pathname (string-right-trim "/\\" (namestring target))))
+                                                      *om-compiled-type*)
+                                        (find-restart 'load-source))
+                               (invoke-restart 'load-source)))))
+                       ((or error sb-c:compiler-error sb-c:fatal-compiler-error)
+                         (lambda (condition)
+                           (let ((location
+                                   (handler-case
+                                       (cond
+                                         ;; The reader's own report already names the line.
+                                         ((or (typep condition 'reader-error)
+                                              (and (typep condition 'sb-kernel::encapsulated-condition)
+                                                   (typep (sb-kernel::encapsulated-condition condition)
+                                                          'reader-error)))
+                                          nil)
+                                         (*compile-file-truename*
+                                          (let* ((info sb-c::*source-info*)
+                                                 (stream (and info (sb-c::source-info-stream info)))
+                                                 (start (and stream (open-stream-p stream)
+                                                             (sb-int:form-tracking-stream-p stream)
+                                                             (sb-int:form-tracking-stream-form-start-char-pos
+                                                              stream))))
+                                            (when start
+                                              (sb-int:line/col-from-charpos stream start))))
+                                         (lisp-p
+                                          (let ((name (namestring (truename file))))
+                                            (loop for frame = (sb-di:top-frame) then (sb-di:frame-down frame)
+                                                  while frame
+                                                  for code-location = (unless (typep (sb-di:frame-debug-fun frame)
+                                                                                     'sb-di::bogus-debug-fun)
+                                                                        (sb-di:frame-code-location frame))
+                                                  when (and code-location
+                                                            (equal (sb-c::debug-source-namestring
+                                                                    (sb-di:code-location-debug-source code-location))
+                                                                   name))
+                                                    return
+                                                    (let ((offset (sb-di::code-location-toplevel-form-offset
+                                                                   (sb-debug::maybe-block-start-location
+                                                                    code-location)))
+                                                          (*package* *package*)
+                                                          (*read-eval* nil))
+                                                      (with-open-file
+                                                          (input file :class 'sb-int:form-tracking-stream
+                                                                      :external-format
+                                                                      (or (alld:detect-cr-only-external-format file)
+                                                                          :default))
+                                                        ;; Follow IN-PACKAGE as LOAD does, so symbols land where the file puts them.
+                                                        (dotimes (index (1+ offset))
+                                                          (setf (sb-int:form-tracking-stream-form-start-char-pos input) nil)
+                                                          (let ((form (read-preserving-whitespace input)))
+                                                            (when (and (< index offset) (consp form)
+                                                                       (eq (car form) 'cl:in-package))
+                                                              (setf *package* (or (find-package (second form))
+                                                                                  *package*)))))
+                                                        (sb-int:line/col-from-charpos
+                                                         input
+                                                         (sb-int:form-tracking-stream-form-start-char-pos input))))))))
+                                     ((or sb-di:debug-condition error) (detail)
+                                       (format nil "Source location unavailable: ~A" detail)))))
+                             (push (format nil "Init patch: ~A~%~@[~A~%~]~A~%Loading stopped at this form; the forms before it are loaded."
+                                           (namestring file)
+                                           (if (consp location)
+                                               (format nil "Form starting at line ~D, column ~D."
+                                                       (car location) (cdr location))
+                                               location)
+                                           condition)
+                                   reports))
+                           (return-from load-patch nil))))
+                    (if lisp-p
+                        (restart-case (compile&load file nil)
+                          (load-source () (load file :verbose nil)))
+                        (load file :verbose nil))))))))))
+    (when reports
+      (om-message-dialog (format nil "~{~A~^~%~%~}~%~%OpenMusic will continue starting." (nreverse reports))
+                         :window-title "Init patch error"))))
+
 ;; Scope initarg leniency to the OM metaclass (LW doesn't check; kernel saves rely on it).
 (defmethod make-instance :around ((class omstandardclass) &rest initargs)
   (if (getf initargs :allow-other-keys)
