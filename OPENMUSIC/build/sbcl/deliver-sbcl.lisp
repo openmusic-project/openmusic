@@ -57,7 +57,7 @@
 
 #+darwin
 (setf deploy:*info-plist-template* (merge-pathnames "Info.plist.in" *om-sbcl-mac-directory*)
-      deploy::*macos-app-icon* (merge-pathnames "om.icns" *om-mac-resources-directory*))
+      deploy::*macos-app-icon* (merge-pathnames "om.icns" *om-sbcl-mac-directory*))
 
 ;;;==========================
 ;;; DOC
