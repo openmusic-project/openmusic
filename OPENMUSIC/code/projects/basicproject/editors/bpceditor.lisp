@@ -36,7 +36,7 @@
 (defmethod initialize-instance :after  ((self control-bpc) &key)
   (om-add-subviews 
    self
-   (om-make-dialog-item 'om-check-box (om-make-point 92 20) (om-make-point 100 16) "Closed BPC"
+   (om-make-dialog-item 'om-check-box (om-make-point 96 20) (om-make-point 100 16) "Closed BPC"
                         :di-action (om-dialog-item-act item
                                      (setf (close-line (panel (om-view-container (om-view-container item))))
                                            (om-checked-p item))
@@ -54,6 +54,20 @@
 (defmethod get-panel-class ((self bpcEditor)) 'bpcPanel)
 (defmethod get-control-class ((self bpcEditor)) 'control-bpc)
 
+(defmethod bpceditor-p ((self bpceditor)) t)
+(defmethod bpceditor-p ((self t)) nil)
+
+(defmethod add-multibpc-controls ((self Control-Bpf))
+  (om-add-subviews self
+              (om-make-dialog-item 'om-check-box (om-make-point 220 20) (om-make-point 100 16) "Background"
+                                     :di-action (om-dialog-item-act item
+                                      (setf (show-back-p (panel (om-view-container  (om-view-container  item))))
+                                        (om-checked-p item))
+                                      (om-invalidate-view (panel (om-view-container  (om-view-container  item))) t))
+                                     :checked-p t
+                                     :font *om-default-font1*
+                                     :bg-color *controls-color*
+                                     )))
 
 ;------------------------------------
 ;bpc EDITOR VIEW Definition and initialization
@@ -274,7 +288,6 @@
 (defmethod handle-key-event ((self bpcPanel) char)
   (let ((myobj (get-bpf-obj self)))
     (case char
-       ;(#\g (grille-on-off self))
       (#\p (setf (show-point-indices self) (not (show-point-indices self)))
            (om-invalidate-view self))
       (#\c 
@@ -290,17 +303,26 @@
       (#\h  (show-help-window (format nil "Commands for ~A Editor" 
                                       (string-upcase (class-name (class-of (object (editor self)))))) 
                               (get-help-list (editor self))))
-      (#\g (progn
-             (grille-on-off self)
-             (let ((item (second
-                          (om-subviews
-                           (control
-                            (om-view-container self))))))
-                
-               (if (om-checked-p item) 
-                   (om-set-check-box item nil)
-                 (om-set-check-box item t))
-               )))
+      (#\g 
+       (let ((item (second
+                    (om-subviews
+                     (control
+                      (om-view-container self))))))
+         (setf sel (om-set-selected-item-index item (mod (1+ (om-get-selected-item-index item)) 3)))
+         (cond
+          ((= 1 sel)
+           (setf (grille-p self) t)
+           (setf (graph-p self) nil)
+           (draw-grille self)
+           (om-invalidate-view self))
+          ((= 2 sel)
+           (setf (grille-p self) nil)
+           (setf (graph-p self) t)
+           (draw-graph self)
+           (om-invalidate-view self))
+          (t (setf (grille-p self) nil)
+             (setf (graph-p self) nil)))
+         ))
       (#\l (progn
              (let ((item (car
                           (om-subviews

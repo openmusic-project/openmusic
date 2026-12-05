@@ -302,6 +302,7 @@
 (defvar *boxedit-pict* "The picture used in the editor boxes")
 (defvar *graph-pres* "Presentation pict")
 (defvar *graph-extra-pres* "Extra Presentation pict")
+(defvar *graph-extra-pres2* "Extra Presentation pict 2")
 (defvar *om-def-pict* nil "Default pict when picture not found")
 (defvar *om-logo-pict* nil "Tutorials OM logo pict")
 
@@ -309,6 +310,7 @@
    (setf *play-controls-pict* (om-load-and-store-picture "play-controls" 'internal))
    (setf *graph-pres* (om-load-and-store-picture "initgraph" 'internal))
    (setf *graph-extra-pres* (om-load-and-store-picture "devteam" 'internal))
+   (setf *graph-extra-pres2* (om-load-and-store-picture "repmus" 'internal))
    (setf *glass-pict* (om-load-and-store-picture "ml-editorpict" 'kernel))
    (setf *glass-pict-per* (om-load-and-store-picture "glasspict-2" 'kernel))
    (setf *impulsion-pict* (om-load-and-store-picture "impulsion" 'kernel))

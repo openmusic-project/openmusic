@@ -44,6 +44,9 @@ If <x-list> and <y-list> are not of the same length, the last step in the shorte
 
 (defmethod default-point-list ((self bpc)) nil)
 
+(defmethod* bpc-p ((self bpc)) t)
+(defmethod* bpc-p ((self t)) nil)
+
 ;==================Changes from BPF=============================== 
 
 ;-------------------insert a point in the x axe-----------------------

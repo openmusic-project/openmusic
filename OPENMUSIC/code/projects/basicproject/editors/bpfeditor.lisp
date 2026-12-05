@@ -18,7 +18,7 @@
 ;    You should have received a copy of the GNU General Public License
 ;    along with OpenMusic.  If not, see <http://www.gnu.org/licenses/>.
 ;
-; Authors: Gerard Assayag, Augusto Agon, Jean Bresson
+; Authors: Gerard Assayag, Augusto Agon, Jean Bresson, Karim Haddad
 ;=========================================================================
 
 (in-package :om)
@@ -46,17 +46,17 @@
 
 (defmethod initialize-instance :after  ((Self Control-Bpf) &key)
   (om-add-subviews self
-                  (setf (lineitem  self)
-                        (om-make-dialog-item 'om-check-box (om-make-point 25 2) (om-make-point 60 16) "Lines"
-                                             :di-action  (om-dialog-item-act item
-                                                           (setf (lines-p (panel (om-view-container  (om-view-container item))))
-                                                                 (om-checked-p item))
-                                                           (om-invalidate-view (panel (om-view-container (om-view-container item))) t))
-                                             :font *om-default-font1*
-                                             :checked-p nil 
-                                             ))
+                   (setf (lineitem  self)
+                         (om-make-dialog-item 'om-check-box (om-make-point 25 2) (om-make-point 60 16) "Lines"
+                                              :di-action  (om-dialog-item-act item
+                                                            (setf (lines-p (panel (om-view-container  (om-view-container item))))
+                                                                  (om-checked-p item))
+                                                            (om-invalidate-view (panel (om-view-container (om-view-container item))) t))
+                                              :font *om-default-font1*
+                                              :checked-p nil 
+                                              ))
                    
-                 
+                   #|
                    (om-make-dialog-item 'om-check-box (om-make-point 25 20) (om-make-point 60 16) "Grid"
                                         :di-action (om-dialog-item-act item
                                                      (let ((pane (panel (om-view-container (om-view-container item)))))
@@ -68,33 +68,56 @@
                                                        ))
                                         :font *om-default-font1*
                                         :checked-p nil
-                                        ) 
+                                        )
+                   |#
+                   (om-make-dialog-item 'om-pop-up-dialog-item (om-make-point 25 20) (om-make-point 65 20) "Grid"
+                                        :di-action (om-dialog-item-act item
+                                                     (let ((pane (panel (om-view-container (om-view-container item))))
+                                                           (sel (om-get-selected-item-index item)))
+                                                       (cond 
+                                                        ((= sel 1) 
+                                                         (setf (grille-p pane) t)
+                                                         (setf (graph-p pane) nil)
+                                                         (update-rulers pane)
+                                                         (om-invalidate-view pane))
+                                                        ((= sel 2) 
+                                                         (setf (grille-p pane) nil)
+                                                         (setf (graph-p pane) t)
+                                                         (update-rulers pane)
+                                                         (om-invalidate-view pane))
+                                                        (t (setf (grille-p pane) nil)
+                                                           (setf (graph-p pane) nil)))
+                                                       ))
+                                        :font *om-default-font1*
+                                        :range '("Off" "Grid" "Graph") 
+                                        :value "Off"
+                                        )
                    (setf (pointitem self)
-                   (om-make-dialog-item 'om-check-box (om-make-point 92 2) (om-make-point 60 16) "Points"
-                                             :di-action  (om-dialog-item-act item
-                                                           (setf (points-p (panel (om-view-container  (om-view-container item))))
-                                                                 (om-checked-p item))
-                                                           #|
+                         (om-make-dialog-item 'om-check-box (om-make-point 96 2) (om-make-point 60 16) "Points"
+                                              :di-action  (om-dialog-item-act item
+                                                            (setf (points-p (panel (om-view-container  (om-view-container item))))
+                                                                  (om-checked-p item))
+                                                            #|
                                                            (setf (show-point-indices (panel (om-view-container (om-view-container item)))) 
                                                                  (om-checked-p item))
                                                            |#
-                                                           (om-invalidate-view (panel (om-view-container (om-view-container item))) t))
-                                             :font *om-default-font1*
-                                             :checked-p nil 
-                                             ))
+                                                            (om-invalidate-view (panel (om-view-container (om-view-container item))) t))
+                                              :font *om-default-font1*
+                                              :checked-p nil 
+                                              ))
 
-                   (setf (precisionitem self) (om-make-dialog-item 'numbox (om-make-point 340 4) (om-make-point 30 18) (format nil " ~D" 0)
-                                        :di-action nil
+                   (setf (precisionitem self) (om-make-dialog-item 'numbox (om-make-point 340 2) (om-make-point 30 18) (format nil " ~D" 0)
+                                                                   :di-action nil
+                                                                   :font *om-default-font1*
+                                                                   :bg-color *om-white-color*
+                                                                   :value 0
+                                                                   :afterfun #'(lambda (item)
+                                                                                 (editor-change-precision (om-view-container self) (value item)))
+                                                                   :min-val 0
+                                                                   :max-val 10))
+                   (om-make-dialog-item 'om-static-text (om-make-point 220 0) (om-make-point 120 18) "Precision (decimals)"
                                         :font *om-default-font1*
-                                        :bg-color *om-white-color*
-                                        :value 0
-                                        :afterfun #'(lambda (item)
-                                                      (editor-change-precision (om-view-container self) (value item)))
-                                        :min-val 0
-                                        :max-val 10))
-                   (om-make-dialog-item 'om-static-text (om-make-point 220 4) (om-make-point 120 18) "Precision (decimals)"
-                                         :font *om-default-font1*
-                                         :bg-color *controls-color*)
+                                        :bg-color *controls-color*)
                    )
   (om-set-bg-color self *controls-color*))
 
@@ -162,9 +185,14 @@
                              :icon1 "color" :icon2 "color-pushed"
                              :lock-push nil
                              :action #'(lambda (item) (set-random-color (panel self)))))
+         (list (om-make-view 'om-icon-button :position (om-make-point 172 2) :size (om-make-point 22 22)
+                             :id :color
+                             :icon1 "grid-color" :icon2 "grid-color-pushed"
+                             :lock-push nil
+                             :action #'(lambda (item) (set-grid-color (panel self)))))
          (loop for mode in '(:normal :pen :zoom :scroll :move)
                for icon in '("mousecursor" "pencursor" "zoomcursor" "handcursor" "handbpfcursor")
-               for xx = 180 then (+ xx 21) 
+               for xx = 202 then (+ xx 21) 
                collect 
                  (let ((m mode))
                    (om-make-view 'om-icon-button :position (om-make-point xx 2) :size (om-make-point 22 22)
@@ -175,7 +203,7 @@
                                                   (equal m (mode (panel self))))
                                  :action #'(lambda (item) (set-cursor-mode self m)))
                    ))
-         (list (om-make-view 'om-icon-button :position (om-make-point 300 2) :size (om-make-point 22 22)
+         (list (om-make-view 'om-icon-button :position (om-make-point 322 2) :size (om-make-point 22 22)
                              :id :resize
                              :icon1 "resize" :icon2 "resize-pushed"
                              :lock-push nil
@@ -193,6 +221,7 @@
   (loop for button in (mode-buttons self) do
     (setf (selected-p button) (equal (mode (om-view-container self)) (id button))))
   (om-invalidate-view self))
+
 
 
 (defmethod om-draw-contents :before ((Self bpf-titlebar)) 
@@ -258,7 +287,7 @@
 (defmethod get-control-class ((Self Bpfeditor)) 'control-bpf)
 
 ;(defmethod get-control-h ((self Bpfeditor)) #+(or cocoa win32) 45 #+linux 70)
-(defmethod get-control-h ((self Bpfeditor)) 45)
+(defmethod get-control-h ((self Bpfeditor)) 62)
 ;#+linux(defmethod editor-minimum-size ((self bpfeditor)) (om-make-point 340 330))
 
 (defmethod set-attached-editor ((self bpfeditor))
@@ -309,8 +338,10 @@
     ;(setf ranges (space-bpf-ranges (give-editor-list-range self)))
     ;(set-ranges panel  (list (first ranges) (second ranges)) (list (third ranges) (fourth ranges)))
     (set-control self control)
-    (when (multibpf? self) (add-multibpf-controls (control self)))
-    )
+    (cond
+     ((and (multibpf? self) (bpceditor-p self)) (add-multibpc-controls (control self)))
+     ((multibpf? self) (add-multibpf-controls (control self)))
+     (t)))
    (set-attached-editor self)
    (init-spline-manager self))
 
@@ -419,6 +450,7 @@
    ((mode :initform :normal :accessor mode)
     (selection? :initform nil :accessor selection?)
     (show-back-p :initform t :accessor show-back-p)
+    (display-all-bpfs :initform nil :accessor display-all-bpfs)
     (show-point-indices :initform nil :accessor show-point-indices)   
     (lines-p :initform t :accessor lines-p)
     (points-p :initform t :accessor points-p)
@@ -460,23 +492,32 @@
       (draw-om-picture (get-bg-pict (editor self)) self))
     (when (grille-p self)
       (draw-grille self))
+    (when (graph-p self)
+      (draw-graph self))
     (draw-axis self)  
     (om-draw-view-outline self)
     ; (redraw-rulers self)
-    (om-with-focused-view self                  
-      (when (show-back-p self)
+    (om-with-focused-view self
+      (when (display-all-bpfs self)
         (loop for item in listbpf do
-              (unless (equal item (currentbpf self))
-                (om-with-dashline
+                (unless (equal item (currentbpf self))
                   (om-with-fg-color self (bpfcolor item)
                     (draw-bpf self item 
                               (first (rangex self)) (second (rangex self)) 
-                              (first (rangey self)) (second (rangey self))))))))
-       (om-with-fg-color nil (bpfcolor (currentbpf self))
-          (draw-bpf self (currentbpf self)  
-                    (first (rangex self)) (second (rangex self)) 
-                    (first (rangey self)) (second (rangey self)))
-          ) )))
+                              (first (rangey self)) (second (rangey self)))))))
+      (when (show-back-p self)
+        (loop for item in listbpf do
+                (unless (equal item (currentbpf self))
+                  (om-with-dashline
+                      (om-with-fg-color self (bpfcolor item)
+                        (draw-bpf self item 
+                                  (first (rangex self)) (second (rangex self)) 
+                                  (first (rangey self)) (second (rangey self))))))))
+      (om-with-fg-color nil (bpfcolor (currentbpf self))
+        (draw-bpf self (currentbpf self)  
+                  (first (rangex self)) (second (rangex self)) 
+                  (first (rangey self)) (second (rangey self)))
+        ) )))
    
    
 
@@ -555,6 +596,36 @@
                     do (setf (bpfcolor i) (om-random-color)))
   (setf (bpfcolor (get-bpf-obj self)) (om-random-color)))
   (om-invalidate-view self))) 
+
+(defmethod set-grid-color ((self bpfpanel))
+  (let ((cont (om-view-container self))
+        (color (om-choose-color-dialog)))
+    (setf (grid-color self) color)
+  (om-invalidate-view self)))
+
+
+(defmethod set-units-ruler ((self bpfpanel) (ruler ruler)) 
+  (let* ((durruler (max 1 
+                        (if (equal (axe ruler) 'x)
+                            (abs (- (second (rangex self)) (first (rangex self))))
+                          (abs (- (second (rangey self)) (first (rangey self)))))))
+         (base10 (floor (log durruler 10))))
+    (if (graph-p self)
+        (setf (zoom ruler) (/ (max 1 (expt 10 (- base10 1))) 10))
+      (setf (zoom ruler) (max 1 (expt 10 (- base10 1)))))
+    (om-invalidate-view self t)
+    ))
+
+
+(defmethod update-rulers ((self bpfpanel))
+  (let* ((rulerx (rulerx self))
+         (rulery (rulery self))
+         (rgx (rangex self))
+         (rgy (rangey self)))
+    (set-units-ruler self rulerx)
+    (set-units-ruler self rulery)
+    ))
+
 ;------------------------------------
 ;EVENTS
 ;------------------------------------
@@ -616,6 +687,10 @@
     (setf (currentbpf self) (nth (mod (+ (position (currentbpf self) (bpf-list obj)) inc)
                                       (length (bpf-list obj))) (bpf-list obj)))))
   
+(defmethod show-all-bpfs ((self bpfpanel) obj)
+  (if (display-all-bpfs self) 
+      (setf (display-all-bpfs self) nil)
+    (setf (display-all-bpfs self) t)))
 
 (defmethod handle-key-event ((Self bpfpanel) Char)
   (let ((myobj (get-bpf-obj self)))
@@ -632,6 +707,11 @@
        (let ((new-color (om-choose-color-dialog :color (bpfcolor (currentbpf self)))))
          (when new-color
            (fill-bpf-with-color self new-color))))
+      (#\a 
+       (when (multibpf? (editor self))
+         (show-all-bpfs self myobj)
+         (update-panel self)
+         ))
       (#\n 
        (when (multibpf? (editor self))
          (let ((new-name (om-get-user-string "Object name:" :initial-string (get-name (currentbpf self)))))
@@ -655,17 +735,28 @@
       (#\h  (show-help-window (format nil "Commands for ~A Editor" 
                                       (string-upcase (class-name (class-of (object (editor self)))))) 
                               (get-help-list (editor self))))
-      (#\g (progn
-             (grille-on-off self)
-             (let ((item (second
-                          (om-subviews
-                           (control
-                            (om-view-container self))))))
-                
-               (if (om-checked-p item) 
-                   (om-set-check-box item nil)
-                 (om-set-check-box item t))
-               )))
+      (#\g 
+       (let ((item (second
+                    (om-subviews
+                     (control
+                      (om-view-container self))))))
+         (setf sel (om-set-selected-item-index item (mod (1+ (om-get-selected-item-index item)) 3)))
+         (cond
+          ((= 1 sel)
+           (setf (grille-p self) t)
+           (setf (graph-p self) nil)
+           (update-rulers self)
+           (om-invalidate-view self))
+          ((= 2 sel)
+           (setf (grille-p self) nil)
+           (setf (graph-p self) t)
+           (update-rulers self)
+           (om-invalidate-view self))
+          (t (setf (grille-p self) nil)
+             (setf (graph-p self) nil)
+             (update-rulers self)
+             (om-invalidate-view self)))
+         ))
       (#\l (progn
              (let ((item (lineitem 
                           (control
@@ -696,98 +787,98 @@
                    (om-set-check-box item t)
                    (om-invalidate-view self t)))
                )))
-             (#\s (progn
-                    (let* ((n (if (multibpf? (editor self)) 6 5))
-                           (item (nth n
-                                      (om-subviews
-                                       (control
-                                        (om-view-container self))))))
-                      (if (om-checked-p item) 
-                          (progn 
-                            (set-spline-preview (spline (om-view-container self))
-                                                nil)
-                            (om-set-check-box item nil)
-                            (om-invalidate-view self t))
-                        (progn
-                          (set-spline-preview (spline (om-view-container self))
-                                              t)
-                          (om-set-check-box item t)
-                          (om-invalidate-view self t)))
-                      )))
-             (:om-key-delete 
-              (cond
-               ((null (selection? self))
-                (om-beep))
-               ((listp (selection? self))
-                (loop for point in (selection? self) do
-                        (remove-point (currentbpf self) point))
-                (update-panel self t))
-               ((selection? self)
-                (delete-current-bpf self)
-                (update-panel self t))
-               (t (om-beep)))
-              (setf (selection? self) nil))
-             (:om-key-up (cond
-                          ((null (selection? self))
-                           (om-beep))
-                          ((listp (selection? self))
-                           (let ((Moveds (move-points-in-bpf (currentbpf self) (selection? self) 
-                                                             0 (zoom (rulery self)))))
-                             (if moveds
-                                 (progn
-                                   (setf (selection? self) moveds)
-                                   (update-panel self t)
-                                   )
-                               (om-beep-msg "I can not move these points"))))
-                          ((selection? self)
-                           (move-bpf-in-x-y (currentbpf self) 0 (zoom (rulery self)))
-                           (update-panel self t))
-                          (t (om-beep))))
-             (:om-key-down (cond
-                            ((null (selection? self))
-                             (om-beep))
-                            ((listp (selection? self))
-                             (let ((Moveds (move-points-in-bpf (currentbpf self) (selection? self) 
-                                                               0 (* -1 (zoom (rulery self))))))
-                               (if moveds
-                                   (progn
-                                     (setf (selection? self) moveds)
-                                     (update-panel self t))
-                                 (om-beep-msg "I can not move these points"))))
-                            ((selection? self)
-                             (move-bpf-in-x-y (currentbpf self) 0 (* -1 (zoom (rulery self))))
-                             (update-panel self t))
-                            (t (om-beep))))
-             (:om-key-right (cond
-                             ((null (selection? self))
-                              (om-beep))
-                             ((listp (selection? self))
-                              (let ((Moveds (move-points-in-bpf (currentbpf self) (selection? self) 
-                                                                (zoom (rulerx self)) 0)))
-                                (if moveds
-                                    (progn
-                                      (setf (selection? self) moveds)
-                                      (update-panel self t))
-                                  (om-beep-msg "I can not move these points"))))
-                             ((selection? self)
-                              (move-bpf-in-x-y (currentbpf self) (zoom (rulerx self)) 0)
+      (#\s (progn
+             (let* ((n (if (multibpf? (editor self)) 6 5))
+                    (item (nth n
+                               (om-subviews
+                                (control
+                                 (om-view-container self))))))
+               (if (om-checked-p item) 
+                   (progn 
+                     (set-spline-preview (spline (om-view-container self))
+                                         nil)
+                     (om-set-check-box item nil)
+                     (om-invalidate-view self t))
+                 (progn
+                   (set-spline-preview (spline (om-view-container self))
+                                       t)
+                   (om-set-check-box item t)
+                   (om-invalidate-view self t)))
+               )))
+      (:om-key-delete 
+       (cond
+        ((null (selection? self))
+         (om-beep))
+        ((listp (selection? self))
+         (loop for point in (selection? self) do
+                 (remove-point (currentbpf self) point))
+         (update-panel self t))
+        ((selection? self)
+         (delete-current-bpf self)
+         (update-panel self t))
+        (t (om-beep)))
+       (setf (selection? self) nil))
+      (:om-key-up (cond
+                   ((null (selection? self))
+                    (om-beep))
+                   ((listp (selection? self))
+                    (let ((Moveds (move-points-in-bpf (currentbpf self) (selection? self) 
+                                                      0 (zoom (rulery self)))))
+                      (if moveds
+                          (progn
+                            (setf (selection? self) moveds)
+                            (update-panel self t)
+                            )
+                        (om-beep-msg "I can not move these points"))))
+                   ((selection? self)
+                    (move-bpf-in-x-y (currentbpf self) 0 (zoom (rulery self)))
+                    (update-panel self t))
+                   (t (om-beep))))
+      (:om-key-down (cond
+                     ((null (selection? self))
+                      (om-beep))
+                     ((listp (selection? self))
+                      (let ((Moveds (move-points-in-bpf (currentbpf self) (selection? self) 
+                                                        0 (* -1 (zoom (rulery self))))))
+                        (if moveds
+                            (progn
+                              (setf (selection? self) moveds)
                               (update-panel self t))
-                             (t (om-beep))))
-             (:om-key-left (cond
-                            ((null (selection? self))
-                             (om-beep))
-                            ((listp (selection? self))
-                             (let ((Moveds (move-points-in-bpf (currentbpf self) (selection? self) 
-                                                               (* -1 (zoom (rulerx self))) 0)))
-                               (if moveds
-                                   (progn
-                                     (setf (selection? self) moveds)
-                                     (update-panel self t))
-                                 (om-beep-msg "I can not move these points"))))
-                            ((selection? self)
-                             (move-bpf-in-x-y (currentbpf self) (* -1 (zoom (rulerx self)))0 )
-                             (update-panel self t))
-                            (t (om-beep)))))))
+                          (om-beep-msg "I can not move these points"))))
+                     ((selection? self)
+                      (move-bpf-in-x-y (currentbpf self) 0 (* -1 (zoom (rulery self))))
+                      (update-panel self t))
+                     (t (om-beep))))
+      (:om-key-right (cond
+                      ((null (selection? self))
+                       (om-beep))
+                      ((listp (selection? self))
+                       (let ((Moveds (move-points-in-bpf (currentbpf self) (selection? self) 
+                                                         (zoom (rulerx self)) 0)))
+                         (if moveds
+                             (progn
+                               (setf (selection? self) moveds)
+                               (update-panel self t))
+                           (om-beep-msg "I can not move these points"))))
+                      ((selection? self)
+                       (move-bpf-in-x-y (currentbpf self) (zoom (rulerx self)) 0)
+                       (update-panel self t))
+                      (t (om-beep))))
+      (:om-key-left (cond
+                     ((null (selection? self))
+                      (om-beep))
+                     ((listp (selection? self))
+                      (let ((Moveds (move-points-in-bpf (currentbpf self) (selection? self) 
+                                                        (* -1 (zoom (rulerx self))) 0)))
+                        (if moveds
+                            (progn
+                              (setf (selection? self) moveds)
+                              (update-panel self t))
+                          (om-beep-msg "I can not move these points"))))
+                     ((selection? self)
+                      (move-bpf-in-x-y (currentbpf self) (* -1 (zoom (rulerx self)))0 )
+                      (update-panel self t))
+                     (t (om-beep)))))))
 
     
 
@@ -801,13 +892,14 @@
                   (("i") "Show point indices")
                   (("l") "Toggle Lines")
                   (("p") "Toggle Points")
-                  (("g") "Toggle Grid On/Off ")
+                  (("g") "Toggle Grid/Graph On/Off ")
                   (("s") "Spline preview ")
                   )
                 (when (multibpf? self)
                   '(#-cocoa("ctrl+shift+clic" "Add BPF/BPC")
                     #+cocoa("cmd+shift+clic" "Add BPF/BPC")
                     ("tab" "Change current BPF/BPC")
+                    (("a") "Toggle display of All Bpfs")
                     (("b") "Hide Background Bpfs")
                     (("n") "Change name")
                     )))))

@@ -137,6 +137,12 @@
 (defun string-to-number (string)
   (and (stringp string) (read-from-string string)))
 
+(defun string->number (str)
+"Protecting read-from-string"
+(with-standard-io-syntax
+  (let ((cl:*read-eval* nil))
+    (read-from-string str))))
+
 (defun number-to-string (int)
    (format nil "~D" int))
 
