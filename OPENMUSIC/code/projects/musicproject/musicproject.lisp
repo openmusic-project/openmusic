@@ -32,7 +32,8 @@
 (setf *MusicProj-files* 
       '(
         "editor;omicron"
-        "editor;scoreeditor;scales"
+        #-(and sbcl darwin arm64)"editor;scoreeditor;scales"
+        #+(and sbcl darwin arm64)"editor;scoreeditor;scales-sbcl"
         "container;tonalite"
 
         ;-----------Preferences----------------------------
