@@ -148,7 +148,9 @@
   (handler-bind ((error #'abort))
     (flet ((set-effect-for-operation (drop-object)
 	     ;; In a real application, this would be clever about which effects to allow.
-             (dolist (effect '(:move :copy))
+             (dolist (effect (if (om-command-key-p)
+				 '(:copy :move)
+				 '(:move :copy)))
 	       (when (capi:drop-object-allows-drop-effect-p drop-object effect)
                	 (setf (capi:drop-object-drop-effect drop-object) effect)
 		 (return t)))))

@@ -776,7 +776,9 @@
      
      (om-with-delayed-update target-frame
        (mapcar #'(lambda (object)
-                   (setf (frame-position object) 
+                   (setf (name object)
+			 (mk-unique-name target-frame (name object)))
+		   (setf (frame-position object) 
                          (borne-position (om-add-points
                                           (frame-position object)
                                           (om-subtract-points (drop-mouse-pos D&DHandler) (initial-mouse-pos D&DHandler))
