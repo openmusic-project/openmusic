@@ -4280,6 +4280,33 @@ or NIL if some object is not inside one voice (e.g. the poly itself)."
      (setf (value numbox) pos)
      (call-next-method)))
  
+(defmethod scroll-pane ((self polypanel) char)
+  (let* ((pos (om-scroll-position self))
+         (vpos (om-point-v pos))
+         (hpos (om-point-h pos))
+         (inc (if (om-shift-key-p) 500 50)))
+    (case char 
+      (:om-key-right 
+       (om-move-scroll-position self (om-make-point (+ hpos inc) vpos))
+       (om-set-h-scroll-position self  (om-point-h (om-scroll-position self))))
+      (:om-key-left
+       (om-move-scroll-position self (om-make-point (- hpos inc) vpos))
+       (om-set-h-scroll-position self  (om-point-h (om-scroll-position self))))
+      (:om-key-up
+       (om-move-scroll-position self (om-make-point hpos (- vpos inc)))
+       (oa::om-set-v-scroll-position self  (om-point-v (om-scroll-position self))))
+      (:om-key-down
+       (om-move-scroll-position self (om-make-point hpos (+ vpos inc)))
+       (oa::om-set-v-scroll-position self  (om-point-v (om-scroll-position self))))
+      (:om-key-esc 
+       (om-move-scroll-position self (om-make-point 0 0))
+       (oa::om-set-h-scroll-position self 0)
+       (oa::om-set-v-scroll-position self 0))
+      )
+    (om-invalidate-view self t)
+    ;(capi::update-drawing-with-cached-display self);linux
+    ))
+
 (defmethod draw-view-contents ((self polypanel))
   (let* ((x0  (om-h-scroll-position self))
          (y0  (om-v-scroll-position self))
