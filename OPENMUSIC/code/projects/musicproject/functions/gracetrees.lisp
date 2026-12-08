@@ -72,26 +72,16 @@ notes ,rests and tied notes. This version omits gnotes (0)."
 
 ;(render-grace (trans-obj (insert-n-gn (transpose-tree *tree*) 0 3)))
 
+
 (defun flat-grace-ryt (tree)
-  (let ((buff nil)
-        (pos
-         (position-if #'(lambda (x) (unless (atom x) 
-                                      (and (all-atoms? x)
-                                           (zerop (car x))
-                                           ))) tree)))
-    (if pos
-        (progn
-          (setf buff (nth pos tree))
-          (setf (nth pos tree) nil)
-          (delete nil tree)
-          (loop for i in (reverse buff)
-                do 
-                  (if (zerop pos)
-                      (push i tree)  
-                    (push i (nthcdr pos tree))))
-          (remove nil tree))
-      tree
-      )))
+  "Splice temporary grace-note lists into a rhythmic group.
+Preserve ordinary rhythmic groups and formatted grace groups."
+  (loop for event in tree
+        append (if (and (consp event)
+			(eql (first event) 0)
+			(every #'numberp event))
+		   (copy-list event)
+		   (list event))))
   
 (defun render-grace (tree)
   (if (atom tree) tree
