@@ -420,14 +420,33 @@ For more info, see omquantify help."
     (list durs chords)))
 
 
+(defmethod filtertreequant ((tree list) (places list) &optional (mode 'rests))
+ "for post-kant"
+  (setf *tree-index-count* -1)
+  (let* ((liste (if (typep tree 'voice) (tree tree) 
+                  (tree (make-instance 'voice :tree tree))))
+         (tree2obj (trans-tree liste))
+         (tree2o-index (trans-note-index tree2obj))
+         (tree2objclean (remove-if 'numberp (flat tree2obj)))
+         (treeobjinverted 
+          (case mode
+            (rests (transform-notes-flt tree2objclean places ))
+            (ties (transform-notes-flt1 tree2objclean places )))))
+    ;(reducetree 
+     (correct-floats
+      (trans-obj tree2obj))
+   ; )
+  ))
+
 
 (defmethod post-kant ((self voice))
   (let* ((chords (get-real-chords self))
          (pos (remove nil 
                       (loop for i in chords
                             for n from 0 to (length chords)
-                            collect (if (= 0 (car (lmidic i))) n))))
-         (tree (filtertree (remove-tree-graces (tree self)) pos))
+                            collect (if (= 0 (car (lmidic i))) n))));c'est la qui vire les rests!
+        ;(tree (remove-tree-graces (tree self)))
+         (tree (filtertreequant (remove-tree-graces (tree self)) pos))
          (vx1
           (make-instance 'voice 
                          :tree tree
@@ -443,7 +462,6 @@ For more info, see omquantify help."
                  (progn 
                    (push n gnpos)
                    (push (1- (length i)) gnnum))))
-         
     (loop for i in gnpos
           for n in gnnum
           do (setf (gnotes (nth i chrd2))
