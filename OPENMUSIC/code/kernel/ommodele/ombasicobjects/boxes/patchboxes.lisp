@@ -813,11 +813,13 @@ for all boxes in the patch after an evaluation.#ev-once-p#")
 
 ;; auto-lock copy/pasted boxes?
 
+#|
 (defmethod omNG-copy :around ((self OMBoxEditCall))
   (let ((form (call-next-method)))
     `(let ((copy ,form))
        (setf (allow-lock copy) "x")
        copy)))
+|#
 
 (defvar *instance-to-load* nil)
 
