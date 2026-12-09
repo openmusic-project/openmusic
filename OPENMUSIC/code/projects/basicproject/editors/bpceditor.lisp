@@ -294,6 +294,11 @@
        (let ((new-color (om-choose-color-dialog :color (bpfcolor (currentbpf self)))))
          (when new-color
            (fill-bpf-with-color self new-color))))
+      (#\a 
+       (when (multibpf? (editor self))
+         (show-all-bpfs self myobj)
+         (update-panel self)
+         ))
       (#\n 
        (when (multibpf? (editor self))
          (let ((new-name (om-get-user-string "Object name:" :initial-string (get-name (currentbpf self)))))
@@ -357,6 +362,10 @@
                )))
       (:om-key-tab (when (multibpf? (om-view-container self))
                      (setf (currentbpf self) (nth (mod (+ (position (currentbpf self) (bpf-list myobj)) 1)
+                                                       (length (bpf-list myobj))) (bpf-list myobj)))
+                     (om-invalidate-view (om-view-container self) t)))
+      (:om-key-esc (when (multibpf? (om-view-container self))
+                     (setf (currentbpf self) (nth (mod (- (position (currentbpf self) (bpf-list myobj)) 1)
                                                        (length (bpf-list myobj))) (bpf-list myobj)))
                      (om-invalidate-view (om-view-container self) t)))
       (:om-key-delete (cond
