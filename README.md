@@ -7,7 +7,7 @@ OM may be used as a general purpose functional/object/visual programming languag
 Existing CommonLisp/CLOS code can easily be used in OM, and new code can be developed in a visual way.
 
 - [OpenMusic project pages](http://openmusic-project.github.io/)
-- [OpenMusic User Manual](https://openmusic-project.github.io/openmusic/documentation/index.html)
+- [OpenMusic User Manual](https://openmusic-project.github.io/openmusic/documentation/index)
 
 
 ---------
