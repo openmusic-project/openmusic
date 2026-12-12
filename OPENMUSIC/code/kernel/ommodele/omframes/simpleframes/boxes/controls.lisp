@@ -689,9 +689,11 @@
    nil)
 
 (defmethod map-mouse-increment ((view numbox))
-  (cond ((om-shift-key-p) 10) 
+  (cond ((and (om-shift-key-p) (om-command-key-p)) 0.01)
+        ((om-shift-key-p) 10) 
         ((om-command-key-p) 100)
-        (t 1)))  
+        (t 1)))
+  
 
 (defmethod item-action-after-drag ((self numbox))
   (when (afterfun self)

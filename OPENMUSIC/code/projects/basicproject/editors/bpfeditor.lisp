@@ -695,7 +695,6 @@
 (defmethod handle-key-event ((Self bpfpanel) Char)
   (let ((myobj (get-bpf-obj self)))
     (case char
-       
       (:om-key-tab (when (multibpf? (editor self))
                      (change-current-bpf self myobj)
                      (update-panel self)
@@ -805,6 +804,14 @@
                    (om-set-check-box item t)
                    (om-invalidate-view self t)))
                )))
+      ;;;;;;;;;;;;;;;;;;;;;;;;;;;
+      (#\1
+       (bpfscaleeditor self))
+      (#\2
+       (bpfoffseteditor self))
+      (#\3
+       (bpfstretcheditor self))
+      ;;;;;;;;;;;;;;;;;;;;;;;;;;;;
       (:om-key-delete 
        (cond
         ((null (selection? self))
@@ -880,8 +887,6 @@
                       (update-panel self t))
                      (t (om-beep)))))))
 
-    
-
 
 (defmethod get-help-list ((self  bpfeditor))
   (remove nil 
@@ -902,6 +907,9 @@
                     (("a") "Toggle display of All Bpfs")
                     (("b") "Hide Background Bpfs")
                     (("n") "Change name")
+                    (("1" "BPF Scale"))
+                    (("2" "BPF Offset"))
+                    (("3" "BPF Stretch"))
                     )))))
 
 
@@ -1383,3 +1391,264 @@
       (setf (undo self) obj))
   ))
 
+;===================================
+;FUNCTION PANELS
+;===================================
+
+;BPF-SCALE
+
+(defmethod bpfscaleeditor ((self bpfpanel))
+  (let* ((bpf (currentbpf self))
+         (xmin (list-min (x-points bpf)))
+         (xmax (list-max (x-points bpf)))
+         (ymin (list-min (y-points bpf)))
+         (ymax (list-max (y-points bpf)))   
+         (Mydialog (om-make-window 'om-window
+                                   :size (om-make-point 260 220)
+                                   :window-title "BPF Scale"
+                                   :resizable nil :maximize nil :minimize nil
+                                   :font *om-default-font1*
+                                   :window-show t ;nil
+                                  ; :position :centered
+                                   ))
+         (x-min (om-make-dialog-item 'edit-numbox (om-make-point 20 36) (om-make-point 90 20)
+                                     (format nil "~D" xmin)
+                                     :value xmin
+                                     :di-action (om-dialog-item-act item
+                                                  (let ((val (string->number (om-dialog-item-text item))))
+                                                    (setf (x-points bpf) (om-scale (x-points bpf) val xmax))
+                                                    (setf xmin val)))
+                                     :afterfun (om-dialog-item-act item
+                                                 (let ((val (string->number (om-dialog-item-text item))))
+                                                    (setf (x-points bpf) (om-scale (x-points bpf) val xmax))
+                                                    (setf xmin val))
+                                                 (om-invalidate-view self t))
+                                     :font *om-default-font1*
+                                     :focus nil))
+         (x-max (om-make-dialog-item 'edit-numbox (om-make-point 120 36) (om-make-point 90 20)
+                                     (format nil "~D" xmax)
+                                     :value xmax
+                                     :di-action (om-dialog-item-act item
+                                                  (let ((val (string->number (om-dialog-item-text item))))
+                                                    (setf (x-points bpf) (om-scale (x-points bpf) xmin val))
+                                                    ;(print (list "ssss" xmax val) )
+                                                    (setf xmax val)))
+                                     :afterfun (om-dialog-item-act item
+                                                 (let ((val (string->number (om-dialog-item-text item))))
+                                                    (setf (x-points bpf) (om-scale (x-points bpf) xmin val))
+                                                    (setf xmax val))
+                                                 (om-invalidate-view self t))
+                                     :font *om-default-font1*
+                                     :focus nil))
+         (y-min (om-make-dialog-item 'edit-numbox (om-make-point 20 100) (om-make-point 90 20)
+                                     (format nil "~D" ymin)
+                                     :value ymin
+                                     :di-action (om-dialog-item-act item
+                                                  (let ((val (string->number (om-dialog-item-text item))))
+                                                    (setf (y-points bpf) (om-scale (y-points bpf) val ymax))
+                                                    (setf ymin val)))
+                                     :afterfun (om-dialog-item-act item
+                                                 (let ((val (string->number (om-dialog-item-text item))))
+                                                    (setf (y-points bpf) (om-scale (y-points bpf) val ymax))
+                                                    (setf ymin val))
+                                                 (om-invalidate-view self t))
+                                     :enabled t
+                                     :font *om-default-font1*
+                                     :focus nil))
+         (y-max (om-make-dialog-item 'edit-numbox (om-make-point 120 100) (om-make-point 90 20)
+                                     (format nil "~D" ymax)
+                                     :value ymax
+                                     :di-action (om-dialog-item-act item
+                                                  (let ((val (string->number (om-dialog-item-text item))))
+                                                    (setf (y-points bpf) (om-scale (y-points bpf) ymin val))
+                                                    (setf ymax val)))
+                                     :afterfun (om-dialog-item-act item
+                                                 (let ((val (string->number (om-dialog-item-text item))))
+                                                    (setf (y-points bpf) (om-scale (y-points bpf) ymin val))
+                                                    (setf ymax val))
+                                                 (om-invalidate-view self t))
+                                     :enabled t
+                                     :font *om-default-font1*
+                                     :focus nil))
+         (ok (om-make-dialog-item 'om-button (om-make-point 140 176) (om-make-point 80 20) "OK"
+                                  :di-action (om-dialog-item-act item
+                                               (declare (ignore item))
+                                               ;(om-invalidate-view self)
+                                               (om-close-window mydialog))
+                                  ;:default-button t
+                                  ))
+         (center (om-make-view 'om-icon-button 
+                               :position (om-make-point 160 160) 
+                               :size (om-make-point 22 22)
+                               :id :resize
+                               :icon1 "resize" :icon2 "resize-pushed"
+                               :lock-push nil
+                               :action #'(lambda (item) (init-coor-system self)))))
+         
+    (om-add-subviews mydialog 
+                     (om-make-dialog-item 'om-static-text (om-make-point 25 5) (om-make-point 80 18) "X min:"           
+                                          :font *om-default-font2*
+                                          :bg-color *om-window-def-color*)
+                     (om-make-dialog-item 'om-static-text (om-make-point 125 5) (om-make-point 80 18) "X max:"           
+                                          :font *om-default-font2*
+                                          :bg-color *om-window-def-color*)
+                     (om-make-dialog-item 'om-static-text (om-make-point 25 70) (om-make-point 80 18) "Y min:"           
+                                          :font *om-default-font2*
+                                          :bg-color *om-window-def-color*)
+                     (om-make-dialog-item 'om-static-text (om-make-point 125 70) (om-make-point 80 18) "Y max:"           
+                                          :font *om-default-font2*
+                                          :bg-color *om-window-def-color*)
+                     (om-make-dialog-item 'om-button (om-make-point 20 155) (om-make-point 80 20) "OK"
+                                          :di-action (om-dialog-item-act item
+                                                       (declare (ignore item)) 
+                                                       (om-close-window mydialog)
+                                                       ))
+                       
+                     x-min x-max
+                     y-min y-max
+                     center)
+    (om-select-window mydialog)
+    ))
+
+;;BPF-STRETCH
+
+(defmethod bpfstretcheditor ((self bpfpanel))
+  (let* ((bpf (currentbpf self))
+         (dec (decimals bpf))
+         (xfact 1.0)
+         (yfact 1.0)                  
+         (Mydialog (om-make-window 'om-window
+                                   :size (om-make-point 260 120)
+                                   :window-title "BPF Stretch"
+                                   :resizable nil :maximize nil :minimize nil
+                                   :font *om-default-font1*
+                                   :window-show t ;nil
+                                   ))
+         (x (om-make-dialog-item 'edit-numbox (om-make-point 20 36) (om-make-point 90 20)
+                                 (format nil "~D" (om-round xfact 2))
+                                     :value 1.0
+                                     :min-val 0.01
+                                     
+                                     :di-action (om-dialog-item-act item
+                                                  (let ((val (string->number (om-dialog-item-text item))))
+                                                    ;(setf (decimals bpf) 10)
+                                                    ;(print (list "sdec" dec))
+                                                    (setf (x-points bpf) (om* val (x-points bpf)))
+                                                    (setf xfact (om-round val 2))))
+                                     
+                                     :afterfun (om-dialog-item-act item
+                                                 (declare (ignore item))
+                                                 (om-invalidate-view self t))
+                                     :font *om-default-font1*
+                                     :focus nil))
+         (y (om-make-dialog-item 'edit-numbox (om-make-point 120 36) (om-make-point 90 20)
+                                     "1.0"
+                                     :value 1.0
+                                     :min-val 0.1
+                                     #|
+                                     :di-action (om-dialog-item-act item
+                                                  (let ((val (string->number (om-dialog-item-text item))))
+                                                    ;(setf (decimals bpf) 10)
+                                                    (setf (y-points bpf) (om* val (y-points bpf)))
+                                                    (setf yfact val)))
+                                     |#
+                                     :afterfun (om-dialog-item-act item
+                                                 (declare (ignore item))
+                                                 (om-invalidate-view self t))
+                                     :font *om-default-font1*
+                                     :focus nil))
+         (ok (om-make-dialog-item 'om-button (om-make-point 140 176) (om-make-point 80 20) "OK"
+                                  :di-action (om-dialog-item-act item
+                                               (declare (ignore item))
+                                               ;(om-invalidate-view self)
+                                               ;(setf (decimals bpf) 10)
+                                               ;(setf (x-points bpf) (x-points (bpf-stretch bpf :x xfact :y yfact)))
+                                               ;(setf (y-points bpf) (y-points (bpf-stretch bpf :x xfact :y yfact)))
+                                               (om-close-window mydialog))
+                                 ;:default-button t
+                                  ))
+         (center (om-make-view 'om-icon-button 
+                               :position (om-make-point 160 75) 
+                               :size (om-make-point 22 22)
+                               :id :resize
+                               :icon1 "resize" :icon2 "resize-pushed"
+                               :lock-push nil
+                               :action #'(lambda (item) (init-coor-system self)))))
+         
+    (om-add-subviews mydialog 
+                     (om-make-dialog-item 'om-static-text (om-make-point 25 5) (om-make-point 80 18) "X %:"           
+                                          :font *om-default-font2*
+                                          :bg-color *om-window-def-color*)
+                     (om-make-dialog-item 'om-static-text (om-make-point 125 5) (om-make-point 80 18) "Y %:"           
+                                          :font *om-default-font2*
+                                          :bg-color *om-window-def-color*)
+                     
+                     
+                     (om-make-dialog-item 'om-button (om-make-point 20 70) (om-make-point 80 20) "OK"
+                                          :di-action (om-dialog-item-act item
+                                                       (declare (ignore item)) 
+                                                       (om-close-window mydialog)
+                                                       ))
+                     x y center)
+    (om-select-window mydialog)
+    ))
+
+;;BPF-OFFSET
+
+(defmethod bpfoffseteditor ((self bpfpanel))
+  (let* ((bpf (currentbpf self))
+         (Mydialog (om-make-window 'om-window
+                                   :size (om-make-point 260 120)
+                                   :window-title "BPF Offset"
+                                   :resizable nil :maximize nil :minimize nil
+                                   :font *om-default-font1*
+                                   :window-show t ;nil
+                                  ; :position :centered
+                                   ))
+         (x-offset (om-make-dialog-item 'edit-numbox (om-make-point 20 36) (om-make-point 90 20)
+                                        (format nil "~D" 0)
+                                       ; :value 0
+                                        #|
+                                        :di-action (om-dialog-item-act item
+                                                     (let ((val (string->number (om-dialog-item-text item))))
+                                                       (setf (x-points bpf) (om+ (x-points bpf) val))
+                                                       ;(setf xmin val)
+                                                       ))
+                                        |#
+                                        :afterfun (om-dialog-item-act item
+                                                    (let ((val (string->number (om-dialog-item-text item))))
+                                                       (setf (x-points bpf) (om+ (x-points bpf) val))
+                                                       ;(setf xmin val)
+                                                       )
+                                                    (om-invalidate-view self t))
+                                        :font *om-default-font1*
+                                        :focus nil))
+         (ok (om-make-dialog-item 'om-button (om-make-point 140 32) (om-make-point 80 20) "OK"
+                                  :di-action (om-dialog-item-act item
+                                               (declare (ignore item))
+                                               ;(om-invalidate-view self)
+                                               (om-close-window mydialog))
+                             ;:default-button t
+                                  ))
+         (center (om-make-view 'om-icon-button 
+                               :position (om-make-point 170 75) 
+                               :size (om-make-point 22 22)
+                               :id :resize
+                               :icon1 "resize" :icon2 "resize-pushed"
+                               :lock-push nil
+                               :action #'(lambda (item) (init-coor-system self)))))
+    
+    (om-add-subviews mydialog 
+                     (om-make-dialog-item 'om-static-text (om-make-point 25 5) (om-make-point 80 18) "X Offset:"           
+                                          :font *om-default-font2*
+                                          :bg-color *om-window-def-color*)
+                     
+                     (om-make-dialog-item 'om-button (om-make-point 20 155) (om-make-point 80 20) "OK"
+                                          :di-action (om-dialog-item-act item
+                                                       (declare (ignore item)) 
+                                                       (om-close-window mydialog)
+                                                       ))
+                     x-offset OK
+                     center)
+    (om-select-window mydialog)
+    ))
