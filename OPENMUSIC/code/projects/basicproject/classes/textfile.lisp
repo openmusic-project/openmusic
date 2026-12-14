@@ -239,7 +239,7 @@ As output it returns the contents of the text buffer as a list formatted accordi
 
 (defmethod omng-copy ((self TextFile))
    `(let ((newtextfile (make-instance ',(type-of self)
-                           :ed-mode ,(ed-mode self) :ed-mode ,(ed-mode self))))
+                           :ed-mode ,(ed-mode self) :eval-mode ,(eval-mode self))))
         (setf (buffer-text newtextfile) ,(om-copy-buffer (buffer-text self)))
         (setf (file-name newtextfile) ,(file-name self))
         newtextfile))
