@@ -169,10 +169,10 @@ Elements of patchPanels are instace of the boxframe class.#enddoc#
                        ("shift+lrud" "Move faster")
                        ("del" "Delete")
                        (("v") "eVal")
-                     
+                       (("o") "Open selected Boxes")
                        (("b") "lock or change eval mode Button")
                        (("l") "Lambda mode")
-                       (("o") "eval-Once mode")
+                       (("O") "eval-Once mode")
                        (("i") "Itself mode")
                        ((">" "<") "add/remove One optional input")
                        ("alt+lr" "add/remove All optional inputs")
@@ -199,11 +199,11 @@ Elements of patchPanels are instace of the boxframe class.#enddoc#
                        ("alt+box" "box and connection selection")
                        #-macosx("alt+1-9" "Insert box in selected connection")
                        #+macosx("cmd+1-9" "Insert box in selected connection")
-                       #-macosx("box+shiftctrlclic" "connect sel. boxes to list func.")
-                       #+macosx("box+shiftcmdclic" "connect sel. boxes to list func.")
                        ))
 
 (defvar *patchhelp2* '(
+                       #-macosx("box+shiftctrlclic" "connect sel. boxes to list func.")
+                       #+macosx("box+shiftcmdclic" "connect sel. boxes to list func.")
                        #-macosx("box+shiftctrlaltclic" "connect sel. boxes to new x-append")
                        #+macosx("box+shiftcmdaltclic" "connect sel. boxes to new x-append")
                        (("'" "|") "Zoom in/out Class Boxes")
@@ -344,10 +344,11 @@ because digit-char-p will not accept backspace and special om keys!"
            (reinit-connections self)
            (reinit-bg-picts self))
       (#\R (mapc 'reinit-contents actives))
-      
+      (#\o
+       (loop for i in actives do (openobjecteditor (object i))))
       (#\b (mapc 'add-rem-lock-button actives))
       (#\l (mapc 'add-rem-lambda-button actives))
-      (#\o (mapc 'add-rem-evonce-button actives))
+      (#\O (mapc 'add-rem-evonce-button actives))
       (#\i (mapc 'add-rem-itself-button actives))
       (#\a (mapc 'internalize-patch actives))
       (#\A (mapc 'align-one-boxframe actives)
