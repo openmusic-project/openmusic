@@ -57,7 +57,7 @@
     "editors;bpceditor" 
     "editors;splineseditor" 
     "editors;arrayeditor"       ; !! open-intern-editor et show-controls à faire  
-
+    "editors;bpf-undo"
     ; advanced time array
     "classes;time-array" 
     "classes;bpf-player"

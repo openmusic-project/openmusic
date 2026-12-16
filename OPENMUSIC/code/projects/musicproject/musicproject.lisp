@@ -80,11 +80,12 @@
         "editor;scoreeditor;tempo-change"
         
         "editor;scoreeditor;dragagain"     
-        
+        "editor;scoreeditor;score-undo"     
+
         "editor;scoreeditor;contextmenu"       
         "editor;scoreeditor;pagebreak"
         "editor;scoreeditor;strandhbreak"
-    
+                
         "editor;scoreeditor;score-playback"
 
         "editor;inspectors;treeedit"
