@@ -62,11 +62,11 @@
                               ))))))
 
 
-;(defparameter *curve-draw-resolution* 50)
-;(defparameter *curve-detect-resolution* 250)
+(defparameter *curve-draw-resolution* 50)
+(defparameter *curve-detect-resolution* 250)
 
-(defparameter *curve-draw-resolution* 1024)
-(defparameter *curve-detect-resolution* 2000)
+;(defparameter *curve-draw-resolution* 1024)
+;(defparameter *curve-detect-resolution* 2000)
 
 (defmethod class-of-connection ((self t)) 'c-connection)
 (defmethod get-graph-points ((self c-connection))
