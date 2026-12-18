@@ -890,11 +890,17 @@ Press 'space' to play/stop the sound file.
                   (when (scorepanel-p (om-view-container self))
                     (list (list (om-new-leafmenu "Score action"
                                                  #'(lambda () (edit-score-action self)))))))))
+
 (defmethod object-box-specific-menu ((self sound) box)
   (declare (ignore box))
   (list (om-new-leafmenu "Open with external editor..."
-                         #'(lambda () (om-cmd-line (string+ *om-open-cmd* " "  (namestring (sound-path self))))))))
-
+                         #'(lambda () (om-cmd-line (string+ *om-open-cmd* " "  (namestring (sound-path self)))))))  
+  (let ((items (call-next-method)))
+    (if (listp items)
+        (append (remove-if (lambda (i) (equal (ignore-errors (om-menu-item-title i)) "Open with external editor..."))
+                           items)
+                (or (ignore-errors (om-sound-editor-menu self)) nil))
+      items)))
 
 (defmethod update-if-editor ((self OMaiffFilebox))
   (when (editorFrame self)

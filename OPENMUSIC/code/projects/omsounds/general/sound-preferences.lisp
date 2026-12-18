@@ -54,6 +54,21 @@
 (defvar *audio-sr-options* '(44100))
 (defvar *audio-out-chan-options* '(2))
 
+#-linux
+(defparameter *om-audio-editors*
+  '("Audacity" "iZotope RX" "TwistedWave" "ocenaudio" "Sonic Visualiser" "SPEAR" "Partiels"
+    "AudioSculpt" "Adobe Audition" "REAPER" "WaveLab" "Peak")
+  "Audio editors looked for in /Applications (the first word(s) of the application name).")
+
+#+linux
+(defparameter *om-audio-editors*
+  '(("Audacity" "audacity") ("Tenacity" "tenacity") ("ocenaudio" "ocenaudio")
+    ("Sonic Visualiser" "sonic-visualiser") ("Partiels" "Partiels" "partiels")
+    ("REAPER" "reaper") ("mhWaveEdit" "mhwaveedit") ("Kwave" "kwave") ("Sweep" "sweep"))
+  "Audio editors looked for on Linux: (name shown, then the possible names of the program).")
+
+(defparameter *om-audio-editor* "Default app")
+
 ;; redefined by player
 (defmethod player-apply-setup (player) nil)
 
@@ -106,6 +121,8 @@
     (setf *multiplayer-out-port* (get-pref modulepref :multi-out))
     (setf *multiplayer-in-port* (get-pref modulepref :multi-in))
     (setf *multiplayer-path* (get-pref modulepref :multip-path))
+
+    (setf *om-audio-editor* (get-pref modulepref :om-audio-editor))
     
     t))
 
@@ -126,6 +143,7 @@
 		 :audio-driver ,*audio-driver*
 		 :audio-device ,*audio-out-device*
 		 :audio-n-channels ,(if (> *audio-out-n-channels* 0) *audio-out-n-channels* 2)
+                 :om-audio-editor ,*om-audio-editor*
 		 ;;:audio-presets ',(get-audio-mixer-presets)
 		 ) *om-version*))
 
@@ -137,6 +155,7 @@
         :audio-driver *audio-driver*
 	:audio-device *audio-out-device* ;; use default
 	:audio-n-channels 2
+        :om-audio-editor *om-audio-editor*
         ))
 
 
@@ -146,8 +165,10 @@
 ;;;(defvals (get-pref-by-icon 287 *pref-item-list*))
 ;;; *om-outfiles-folder*
 
+(defparameter *audio-editor-path* nil)
+
 (defmethod make-new-pref-scroll ((num (eql :audio)) modulepref)
-  (let ((thescroll (om-make-view 'preference-pane
+  (let* ((thescroll (om-make-view 'preference-pane
                                  :pref-id num
                                  :name "Audio"
                                  :size (get-pref-scroll-size)
@@ -159,6 +180,15 @@
         
         (audio-drivers (player-get-drivers :om-audio))
 	(audio-devices (player-get-devices :om-audio))
+        (apps (om-installed-audio-editors))
+        (current (get-pref modulepref :om-audio-editors))
+        (labels (append (list "Default app")
+                        (mapcar #'om-app-name apps)
+                        ;(when (and current (not (member current apps :test #'equal)))
+                        ;  (list (om-app-name current)))
+                        (list "Other application...")))
+        (paths (append (list nil) apps
+                       (when (and current (not (member current apps :test #'equal))) (list current))))
 	(l1 20) (l2 (round (om-point-h (get-pref-scroll-size)) 2))
         normtext normval useval usetext
         noutlist srlist
@@ -234,9 +264,20 @@
                      (om-make-dialog-item 'om-static-text  (om-make-point 20 (incf pos dy)) (om-make-point 350 dy) 
 					  "(Also used as default SR for sound synthesis)"
 					  :font *om-default-font1*)
-                       		     
-		     )
-    
+
+                     (om-make-dialog-item 'om-static-text (om-make-point 20 (incf pos (+ 20 dy))) (om-make-point 300 30)
+                                          "External Sound Editor" :font *om-default-font2b*)
+                     (om-make-dialog-item 'om-static-text (om-make-point 20 (incf pos dy)) (om-make-point 170 30)
+                                          "Open sounds with")
+                     (om-make-dialog-item
+                      'om-pop-up-dialog-item (om-make-point 170  (- pos 5)) (om-make-point 190 20) ""
+                      :range labels
+                      :value *om-audio-editor*
+                      :di-action (lambda (item)
+                                   (let ((i (om-get-selected-item-index item)))
+                                     (set-pref modulepref :om-audio-editor   (nth (om-get-selected-item-index item) labels))
+                                     (setf *audio-editor-path* (nth i paths)))))
+                     )
                       
     (om-add-subviews thescroll
                      (om-make-dialog-item 'om-static-text (om-make-point l2 (setf pos 20)) (om-make-point 280 dy) 
@@ -377,6 +418,117 @@
 
     thescroll))
 
+;;;TOOLS for External Audio Editors
+
+#+linux
+(defun om-audio-program-dirs ()
+  "Folders (strings ending with /) where the programs are looked for: the usual ones, then PATH."
+  (let* ((home (string-right-trim "/" (namestring (user-homedir-pathname))))
+         (path (or (ignore-errors (lw:environment-variable "PATH")) ""))
+         (dirs (append (list "/usr/bin" "/usr/local/bin" "/snap/bin"
+                             "/opt/ocenaudio/bin" "/opt/REAPER" "/opt/Partiels")
+                       (mapcar (lambda (d) (concatenate 'string home d))
+                               '("/.local/bin" "/bin" "/opt/REAPER"))
+                       (loop for start = 0 then (1+ end)
+                             for end = (position #\: path :start start)
+                             collect (subseq path start end)
+                             while end))))
+    (remove-duplicates
+     (loop for d in dirs
+           when (and (plusp (length d)) (char= (char d 0) #\/))
+           collect (concatenate 'string (string-right-trim "/" d) "/"))
+     :test #'string= :from-end t)))
+
+(defun om-audio-version-number (name)
+  "The first number in NAME (\"iZotope RX 11 Audio Editor\" -> 11), or -1."
+  (let ((i (position-if #'digit-char-p name)))
+    (if i (parse-integer name :start i :junk-allowed t) -1)))
+
+#+linux
+(defun om-installed-audio-editors ()
+  "Path of the installed audio editors: for each, the first program found."
+  (let ((dirs (om-audio-program-dirs)))
+    (loop for (nil . programs) in *om-audio-editors*
+          for found = (loop for d in dirs
+                            thereis (loop for p in programs
+                                          for path = (concatenate 'string d p)
+                                          for file = (ignore-errors (probe-file path))
+                                          ;; a name: a file, not a folder
+                                          when (and file (pathname-name file)) return path))
+          when found collect found)))
+
+#-linux
+(defun om-installed-audio-editors ()
+  "Path of the installed audio editors: for each, the application named exactly
+like it, or else its highest version."
+  (let ((apps (mapcar (lambda (p) (string-right-trim "/" (namestring p)))
+                      (ignore-errors (directory "/Applications/*.app")))))
+    (loop for ed in *om-audio-editors*
+          for found = (remove-if-not (lambda (a) (let ((n (om-app-name a)))
+                                                    (and (>= (length n) (length ed))
+                                                         (string-equal ed n :end2 (length ed)))))
+                                     apps)
+          for best = (or (find ed found :key #'om-app-name :test #'string-equal)
+                         (first (sort (copy-list found) #'> :key (lambda (a) (om-audio-version-number (om-app-name a))))))
+          when best collect best)))
+
+(defun om-app-name (path)
+  (let ((n (car (last (pathname-directory (concatenate 'string path "/"))))))
+    #-linux (if (and n (> (length n) 4) (string-equal ".app" n :start2 (- (length n) 4))) (subseq n 0 (- (length n) 4)) n)
+    #+linux (or (car (find-if (lambda (ed) (member n (cdr ed) :test #'equal)) *om-audio-editors*))
+                n)))
+
+(defun om-ext-sound-editor (&optional (app nil app-p))
+  "The path for the external editor of sounds (path of an application, or NIL: the default app of the system).
+With APP: set it."
+  *audio-editor-path*) 
+
+(defun om-open-sound-with-editor (sound &optional (app (om-ext-sound-editor)))
+  (let ((file (ignore-errors (filename sound))))
+    (if (not (and file (probe-file file)))
+        (om-message-dialog "om-plus: this sound has no file (save it first).")
+      (sys:run-shell-command (if app
+                                 ;; xdg-open cannot choose the application: run it directly
+                                 #+linux (list app (namestring file))
+                                 #-linux (list "/usr/bin/open" "-a" app (namestring file))
+                               (list #-linux "/usr/bin/open" 
+                                     #+linux "/bin/xdg-open"
+                                     (namestring file)))
+                             :wait nil))))
+
+
+(defun om-choose-app ()
+  (let ((p (capi:prompt-for-file "Choose the application that will open the sounds"
+                                 :pathname #-linux "/Applications/" #+linux "/usr/bin/"
+                                 :filter #-linux "*.app" #+linux "*"
+                                 :operation :open)))
+    (and p (string-right-trim "/" (namestring p)))))
+
+(defun om-mark (title on)
+  ;; plain ASCII: a check sign (U+2713) in a menu title froze OM's menus
+  (if on (concatenate 'string "* " title) title))
+
+(defun om-sound-editor-menu (sound)
+  (let ((current (om-ext-sound-editor)))
+    (list
+     (om-new-leafmenu (format nil "Open with external editor (~A)"
+                              (if current (om-app-name current) "default app"))
+                      (lambda () (om-open-sound-with-editor sound)))
+     (apply #'om-new-menu "External editor"
+            (append
+             (loop for app in (om-installed-audio-editors)
+                   collect (let ((a app))
+                             (om-new-leafmenu (om-mark (om-app-name a) (equal a current))
+                                              (lambda () (om-ext-sound-editor a) (om-open-sound-with-editor sound a)))))
+             (list (om-new-leafmenu (om-mark "Default app" (null current))
+                                    (lambda () (om-ext-sound-editor nil) (om-open-sound-with-editor sound nil)))
+                   (om-new-leafmenu "Other application..."
+                                    (lambda () (let ((a (om-choose-app)))
+                                                 (when a (om-ext-sound-editor a) (om-open-sound-with-editor sound a)))))))))))
+
+
+
+;;;;;;;;
 
 ;;; appele juste apres la creation du workspace
 (defun add-snd-prefs ()
