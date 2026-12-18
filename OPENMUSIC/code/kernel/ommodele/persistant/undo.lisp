@@ -46,35 +46,35 @@
 ;;;     a restored box may need to be evaluated again.
 ;;;   - Edits made inside an object editor (score, BPF...) use that editor's undo.
 ;;;
-;;; Switch:  (om-plus-undo nil) back to OM's undo, (om-plus-undo t) on again.
+;;; Switch:  (om-undo nil) back to OM's undo, (om-undo t) on again.
 
 (in-package :om)
 
-(defparameter *om-plus-undo-enabled* t)
-(defparameter *om-plus-undo-levels* 50 "Undo steps kept per patch.")
+(defparameter *om-undo-enabled* t)
+(defparameter *om-undo-levels* 50 "Undo steps kept per patch.")
 
-(defstruct om-plus-history cur undo redo)   ; cur = (signature . snapshot)
+(defstruct om-history cur undo redo)   ; cur = (signature . snapshot)
 
-(defvar *om-plus-histories* (make-hash-table :test 'eq :weak-kind :key))
-(defvar *om-plus-restoring* nil)
-(defvar *om-plus-last-error* nil "Last error caught by om-plus (never shown in a dialog).")
+(defvar *om-histories* (make-hash-table :test 'eq :weak-kind :key))
+(defvar *om-restoring* nil)
+(defvar *om-last-error* nil "Last error caught by om (never shown in a dialog).")
 
-(defun om-plus-undo (&optional (on t))
-  "(om-plus-undo t) multi-level undo in patches; (om-plus-undo nil) OM's original undo."
-  (setf *om-plus-undo-enabled* (and on t))
-  (format t "~%;; om-plus: multi-level undo ~:[OFF (OM's undo)~;ON~]~%" *om-plus-undo-enabled*)
-  *om-plus-undo-enabled*)
+(defun om-undo (&optional (on t))
+  "(om-undo t) multi-level undo in patches; (om-undo nil) OM's original undo."
+  (setf *om-undo-enabled* (and on t))
+  (format t "~%;; om: multi-level undo ~:[OFF (OM's undo)~;ON~]~%" *om-undo-enabled*)
+  *om-undo-enabled*)
 
 ;;; Which editors 
 
-(defun om-plus--panel-p (pan)
+(defun om-panel-p (pan)
   "A plain patch editor panel (not a maquette, a loop or another variant)."
-  (and *om-plus-undo-enabled*
+  (and *om-undo-enabled*
        (eq (type-of pan) 'patchpanel)
        (typep (object pan) 'ompatch)
        (notany (lambda (b) (typep b '(or omin omout))) (get-elements (object pan)))))
 
-(defun om-plus--panel-of (view)
+(defun om-panel-of (view)
   "The patch panel containing VIEW (a box, an input, the panel itself), or NIL."
   (loop repeat 8
         for v = view then (ignore-errors (om-view-container v))
@@ -83,14 +83,14 @@
 
 ;;; Signature: a cheap description of the patch, to detect changes 
 
-(defun om-plus--xy (p) (and p (list (om-point-x p) (om-point-y p))))
+(defun om-xy (p) (and p (list (om-point-x p) (om-point-y p))))
 
-(defun om-plus--box-sig (b boxes)
+(defun om-box-sig (b boxes)
   (list (type-of b)
         (ignore-errors (name b))
         (ignore-errors (reference b))
-        (om-plus--xy (ignore-errors (frame-position b)))
-        (om-plus--xy (ignore-errors (frame-size b)))
+        (om-xy (ignore-errors (frame-position b)))
+        (om-xy (ignore-errors (frame-size b)))
         (mapcar (lambda (in)
                   (let ((c (ignore-errors (connected? in))))
                     (if c
@@ -103,26 +103,26 @@
         (when (typep b '(or omboxtypecall omboxcomment))
           (ignore-errors (value b)))))
 
-(defun om-plus--signature (boxes)
-  (mapcar (lambda (b) (om-plus--box-sig b boxes)) boxes))
+(defun om-signature (boxes)
+  (mapcar (lambda (b) (om-box-sig b boxes)) boxes))
 
 ;;; Snapshot and restore (OM's copy/paste machinery) 
 
-(defun om-plus--copy (box) (eval (omng-copy box)))
+(defun om-copy (box) (eval (omng-copy box)))
 
-(defun om-plus--snapshot (pan)
+(defun om-snapshot (pan)
   (let ((boxes (get-elements (object pan))))
-    (list (mapcar #'om-plus--copy boxes)
+    (list (mapcar #'om-copy boxes)
           (save-connections pan pan boxes))))
 
-(defun om-plus--restore (pan snap)
+(defun om-restore (pan snap)
   "Replace the contents of the patch shown in PAN by a fresh copy of SNAP."
-  (let ((*om-plus-restoring* t))
+  (let ((*om-restoring* t))
     (let ((frames (get-subframes pan)))
       (when frames
         (mapc #'omg-select frames)
         (delete-general pan)))
-    (let ((boxes (mapcar #'om-plus--copy (first snap))))
+    (let ((boxes (mapcar #'om-copy (first snap))))
       (dolist (b (reverse boxes))          ; omg-add-element pushes in front
         (omg-add-element pan (make-frame-from-callobj b)))
       (remake-draggeds-connections pan pan boxes (second snap))
@@ -132,81 +132,81 @@
 
 ;;; History 
 
-(defun om-plus--history (patch)
-  (or (gethash patch *om-plus-histories*)
-      (setf (gethash patch *om-plus-histories*) (make-om-plus-history))))
+(defun om-history (patch)
+  (or (gethash patch *om-histories*)
+      (setf (gethash patch *om-histories*) (make-om-history))))
 
-(defun om-plus--checkpoint (pan)
+(defun om-checkpoint (pan)
   "If the patch changed since the last look, push the previous state on the undo stack."
-  (unless *om-plus-restoring*
+  (unless *om-restoring*
     (handler-case
-        (when (om-plus--panel-p pan)
-          (let* ((h (om-plus--history (object pan)))
-                 (sig (om-plus--signature (get-elements (object pan))))
-                 (cur (om-plus-history-cur h)))
+        (when (om-panel-p pan)
+          (let* ((h (om-history (object pan)))
+                 (sig (om-signature (get-elements (object pan))))
+                 (cur (om-history-cur h)))
             (cond ((null cur)
-                   (setf (om-plus-history-cur h) (cons sig (om-plus--snapshot pan))))
+                   (setf (om-history-cur h) (cons sig (om-snapshot pan))))
                   ((not (equalp sig (car cur)))
-                   (push cur (om-plus-history-undo h))
-                   (when (> (length (om-plus-history-undo h)) *om-plus-undo-levels*)
-                     (setf (om-plus-history-undo h)
-                           (subseq (om-plus-history-undo h) 0 *om-plus-undo-levels*)))
-                   (setf (om-plus-history-redo h) nil
-                         (om-plus-history-cur h) (cons sig (om-plus--snapshot pan)))))))
-      (error (e) (setf *om-plus-last-error* e) nil))))
+                   (push cur (om-history-undo h))
+                   (when (> (length (om-history-undo h)) *om-undo-levels*)
+                     (setf (om-history-undo h)
+                           (subseq (om-history-undo h) 0 *om-undo-levels*)))
+                   (setf (om-history-redo h) nil
+                         (om-history-cur h) (cons sig (om-snapshot pan)))))))
+      (error (e) (setf *om-last-error* e) nil))))
 
-(defun om-plus--step (pan direction)
+(defun om-step (pan direction)
   "DIRECTION :undo or :redo. Restore the state on top of that stack."
-  (om-plus--checkpoint pan)
-  (let* ((h (om-plus--history (object pan)))
-         (stack (if (eq direction :undo) (om-plus-history-undo h) (om-plus-history-redo h))))
+  (om-checkpoint pan)
+  (let* ((h (om-history (object pan)))
+         (stack (if (eq direction :undo) (om-history-undo h) (om-history-redo h))))
     (if (null stack)
         (progn (om-beep) nil)
         (handler-case
             (let ((state (first stack))
-                  (cur (om-plus-history-cur h)))
-              (om-plus--restore pan (cdr state))
+                  (cur (om-history-cur h)))
+              (om-restore pan (cdr state))
               (if (eq direction :undo)
-                  (setf (om-plus-history-undo h) (rest stack)
-                        (om-plus-history-redo h) (cons cur (om-plus-history-redo h)))
-                  (setf (om-plus-history-redo h) (rest stack)
-                        (om-plus-history-undo h) (cons cur (om-plus-history-undo h))))
-              (setf (om-plus-history-cur h)
-                    (cons (om-plus--signature (get-elements (object pan))) (cdr state)))
+                  (setf (om-history-undo h) (rest stack)
+                        (om-history-redo h) (cons cur (om-history-redo h)))
+                  (setf (om-history-redo h) (rest stack)
+                        (om-history-undo h) (cons cur (om-history-undo h))))
+              (setf (om-history-cur h)
+                    (cons (om-signature (get-elements (object pan))) (cdr state)))
               (ignore-errors (report-modifications (object pan)))
               t)
-          (error (e) (setf *om-plus-last-error* e) (om-beep) nil)))))
+          (error (e) (setf *om-last-error* e) (om-beep) nil)))))
 
-(defun om-plus-undo-step (pan) (om-plus--step pan :undo))
-(defun om-plus-redo-step (pan) (om-plus--step pan :redo))
+(defun om-undo-step (pan) (om-step pan :undo))
+(defun om-redo-step (pan) (om-step pan :redo))
 
 ;;; Hooks 
 ;;; :around methods on classes where OM defines none (checked on OM 8.0).
 
 (defmethod om-view-click-handler :around ((self om-graphic-object) where)
   (declare (ignore where))
-  (let ((pan (om-plus--panel-of self)))
+  (let ((pan (om-panel-of self)))
     ;; a click outside a comment being edited ends the editing (comments.lisp)
-    (when (fboundp 'om-plus-finish-comment-editing) (funcall 'om-plus-finish-comment-editing))
-    (when pan (om-plus--checkpoint pan)))
+    (when (fboundp 'om-finish-comment-editing) (funcall 'om-finish-comment-editing))
+    (when pan (om-checkpoint pan)))
   (call-next-method))
 
 ;;; Keys: the handle-key-event :around method on patchpanel is in arrange.lisp
-;;; (it calls om-plus--checkpoint before every key, and handles the arrange keys).
+;;; (it calls om-checkpoint before every key, and handles the arrange keys).
 
 (defmethod editor-paste :around ((self relationeditor))
-  (ignore-errors (om-plus--checkpoint (panel self)))
+  (ignore-errors (om-checkpoint (panel self)))
   (call-next-method))
 
 (defmethod editor-cut :around ((self relationeditor))
-  (ignore-errors (om-plus--checkpoint (panel self)))
+  (ignore-errors (om-checkpoint (panel self)))
   (call-next-method))
 
 ;;; Cmd+Z (Edit > Undo)
 (defmethod do-undo :around ((self patcheditor))
   (let ((pan (ignore-errors (panel self))))
-    (if (and pan (om-plus--panel-p pan))
-        (om-plus-undo-step pan)
+    (if (and pan (om-panel-p pan))
+        (om-undo-step pan)
         (call-next-method))))
 
 ;;; Edit > Redo (Cmd+Shift+Z), added after Undo in plain patch editors
@@ -222,15 +222,15 @@
                   (redo (om-new-leafmenu "Redo"
                                          (lambda ()
                                            (let ((pan (ignore-errors (panel self))))
-                                             (if (and pan (om-plus--panel-p pan))
-                                                 (om-plus-redo-step pan)
+                                             (if (and pan (om-panel-p pan))
+                                                 (om-redo-step pan)
                                                  (om-beep))))
                                          "Z")))
               (setf (capi:menu-items edit)
                     (append (list (first items) redo)
                             (rest items)
-                            (when (fboundp 'om-plus--arrange-menu)
-                              (list (funcall 'om-plus--arrange-menu self))))))))))
+                            (when (fboundp 'om-arrange-menu)
+                              (list (funcall 'om-arrange-menu self))))))))))
     menus))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -259,9 +259,9 @@
 ;;;     - nothing is lost or recomputed, as it can be by CLONE;
 ;;;     - two successive states share everything that did not change.
 ;;;
-;;; Adding another editor: write its methods om-plus--undo-owner and
-;;;   om-plus--undo-refresh (see "Which editors"), call om-plus--undo-hooks on its
-;;;   editor and panel classes, and add its data to *om-plus-undo-classes*.
+;;; Adding another editor: write its methods om-undo-owner and
+;;;   om-undo-refresh (see "Which editors"), call om-undo-hooks on its
+;;;   editor and panel classes, and add its data to *om-undo-classes*.
 ;;;
 ;;; Limits
 ;;;   - The history belongs to the editor window: closing the window forgets it.
@@ -272,16 +272,16 @@
 ;;;     sheet editors, scale editor.
 ;;;
 ;;; Needs undo.lisp, loaded before (switch, number of levels, last error).
-;;; Switch: the one of undo.lisp, (om-plus-undo nil) / (om-plus-undo t).
+;;; Switch: the one of undo.lisp, (om-undo nil) / (om-undo t).
 
 
-(defparameter *om-plus-undo-merge-time* 0.5
+(defparameter *om-undo-merge-time* 0.5
   "Changes reported at less than this interval (seconds) without any click or key
 in the panel, e.g. while dragging a number box, make one undo step.")
 
 ;;; What is recorded
 
-(defparameter *om-plus-undo-classes*
+(defparameter *om-undo-classes*
   '(simple-container internalbpf bpf-lib      ; scores and curves
     extra-o grace-notes                       ; dynamics, texts, slurs..., graces
     abstract-analysis segment kant-data       ; analysis
@@ -289,50 +289,50 @@ in the panel, e.g. while dragging a number box, make one undo step.")
   "Instances of these classes are recorded, slot by slot. Anything else found in a
 slot (number, string, color, picture, box...) is a plain value.")
 
-(defparameter *om-plus-undo-ignored-slots*
+(defparameter *om-undo-ignored-slots*
   '(associated-box graphic-frame selected-p selected selected-bpf mus-patch approx)
   "Links to the interface and display settings: not part of the object. (The
 display itself changes the approx of the groups.)")
 
-(defparameter *om-plus-undo-link-slots*
+(defparameter *om-undo-link-slots*
   '(parent object thechord analysis-object container-analysis)
   "Recorded, but not followed: they lead back up in the structure.")
 
-(defun om-plus--undo-computed-slot-p (class slot)
+(defun om-undo-computed-slot-p (class slot)
   "Recorded, but a change here alone is not an undo step: OM computes these values
 from the rest (tonal functions of the notes, total length of a voice or a sequence)."
   (or (eq slot 'tonal-values)
       (and (member slot '(extent qvalue))
            (member (class-name class) '(chord-seq voice multi-seq poly)))))
 
-(defvar *om-plus-undo-class-slots* (make-hash-table :test 'eq)
+(defvar *om-undo-class-slots* (make-hash-table :test 'eq)
   "class -> :none, or the vector of the slots to record, links first.")
 
-(defun om-plus--undo-class-slots (class)
+(defun om-undo-class-slots (class)
   "The slots to record for CLASS (links first) and the number of links; or NIL."
-  (let ((info (or (gethash class *om-plus-undo-class-slots*)
-                  (setf (gethash class *om-plus-undo-class-slots*)
+  (let ((info (or (gethash class *om-undo-class-slots*)
+                  (setf (gethash class *om-undo-class-slots*)
                         (if (some (lambda (name)
                                     (let ((c (find-class name nil))) (and c (subtypep class c))))
-                                  *om-plus-undo-classes*)
+                                  *om-undo-classes*)
                             (let* ((names (set-difference
                                            (mapcar #'slot-definition-name (class-instance-slots class))
-                                           *om-plus-undo-ignored-slots*))
-                                   (links (intersection names *om-plus-undo-link-slots*)))
+                                           *om-undo-ignored-slots*))
+                                   (links (intersection names *om-undo-link-slots*)))
                               (cons (length links)
                                     (coerce (append links (set-difference names links)) 'simple-vector)))
                             :none)))))
     (if (eq info :none) nil (values (cdr info) (car info)))))
 
-(defun om-plus--undo-instance-p (x)
-  (and (typep x 'standard-object) (om-plus--undo-class-slots (class-of x)) t))
+(defun om-undo-instance-p (x)
+  (and (typep x 'standard-object) (om-undo-class-slots (class-of x)) t))
 
-(defun om-plus--undo-same-p (a b)
+(defun om-undo-same-p (a b)
   "Is the slot value A the same as B? Instances are compared by identity."
   (loop
     (cond ((eq a b) (return t))
           ((consp a)
-           (unless (and (consp b) (om-plus--undo-same-p (car a) (car b))) (return nil))
+           (unless (and (consp b) (om-undo-same-p (car a) (car b))) (return nil))
            (setf a (cdr a) b (cdr b)))
           ((numberp a) (return (eql a b)))
           ((stringp a) (return (and (stringp b) (string= a b))))
@@ -347,13 +347,13 @@ from the rest (tonal functions of the notes, total length of a voice or a sequen
 ;;; A record is a vector: the instance, its class, then the values of its slots.
 ;;; (The class, because OM turns a chord into a continuation-chord when it ties it.)
 
-(defstruct om-plus-state
+(defstruct om-state
   root         ; the object of the editor
   records      ; list of records
   (count 0)
   table)       ; instance -> record; only kept in the current state
 
-(defun om-plus--undo-record (x slots old)
+(defun om-undo-record (x slots old)
   "The record of X: OLD itself if nothing changed since."
   (let ((n (length slots)) (class (class-of x)))
     (flet ((live (i) (let ((s (svref slots i)))
@@ -361,7 +361,7 @@ from the rest (tonal functions of the notes, total length of a voice or a sequen
       (if (and old
                (eq (svref old 1) class)
                (loop for i below n
-                     always (om-plus--undo-same-p (live i) (svref old (+ i 2)))))
+                     always (om-undo-same-p (live i) (svref old (+ i 2)))))
           old
           (let ((new (make-array (+ n 2))))
             (setf (svref new 0) x (svref new 1) class)
@@ -369,21 +369,21 @@ from the rest (tonal functions of the notes, total length of a voice or a sequen
               ;; lists are copied: OM may modify them in place
               (setf (svref new (+ i 2)) (copy-tree (live i)))))))))
 
-(defun om-plus--undo-capture (root prev)
+(defun om-undo-capture (root prev)
   "The present state of ROOT, and T if it is not the same as the state PREV."
   (let ((table (make-hash-table :test 'eq
-                                :size (if prev (+ 16 (om-plus-state-count prev)) 256)))
-        (old-table (and prev (om-plus-state-table prev)))
+                                :size (if prev (+ 16 (om-state-count prev)) 256)))
+        (old-table (and prev (om-state-table prev)))
         (records nil) (count 0) (changed nil))
     (labels ((follow (v)
                (loop while (consp v) do (follow (pop v)))
                (when (and v (typep v 'standard-object)) (visit v)))
              (visit (x)
                (unless (gethash x table)
-                 (multiple-value-bind (slots links) (om-plus--undo-class-slots (class-of x))
+                 (multiple-value-bind (slots links) (om-undo-class-slots (class-of x))
                    (when slots
                      (let* ((old (and old-table (gethash x old-table)))
-                            (rec (om-plus--undo-record x slots old)))
+                            (rec (om-undo-record x slots old)))
                        (unless (eq rec old) (setf changed t))
                        (setf (gethash x table) rec)
                        (push rec records)
@@ -391,15 +391,15 @@ from the rest (tonal functions of the notes, total length of a voice or a sequen
                        (loop for i from links below (length slots)
                              do (follow (svref rec (+ i 2))))))))))
       (visit root))
-    (values (make-om-plus-state :root root :records records :count count :table table)
+    (values (make-om-state :root root :records records :count count :table table)
             (or changed (null prev)
-                (not (eq root (om-plus-state-root prev)))
-                (/= count (om-plus-state-count prev))))))
+                (not (eq root (om-state-root prev)))
+                (/= count (om-state-count prev))))))
 
-(defun om-plus--undo-equivalent-p (s1 s2)
+(defun om-undo-equivalent-p (s1 s2)
   "Do S1 and S2 describe the same music with other instances? OM often rebuilds all
 the measures of a voice, even when the command finally changed nothing."
-  (let ((t1 (om-plus-state-table s1)) (t2 (om-plus-state-table s2))
+  (let ((t1 (om-state-table s1)) (t2 (om-state-table s2))
         (pairs (make-hash-table :test 'eq)))
     (labels ((equiv (a b)
                (loop
@@ -407,109 +407,109 @@ the measures of a voice, even when the command finally changed nothing."
                         (unless (and (consp b) (equiv (car a) (car b))) (return nil))
                         (setf a (cdr a) b (cdr b)))
                        (t (let ((ra (gethash a t1)) (rb (gethash b t2)))
-                            (return (if (and ra rb) (equiv-records a b ra rb) (om-plus--undo-same-p a b))))))))
+                            (return (if (and ra rb) (equiv-records a b ra rb) (om-undo-same-p a b))))))))
              (equiv-records (a b ra rb)
                (let ((known (gethash a pairs)))
                  (cond (known (eq known b))
                        ((not (eq (svref ra 1) (svref rb 1))) nil)
                        (t (setf (gethash a pairs) b)
-                          (multiple-value-bind (slots links) (om-plus--undo-class-slots (svref ra 1))
+                          (multiple-value-bind (slots links) (om-undo-class-slots (svref ra 1))
                             (loop for i from links below (length slots)
-                                  always (or (om-plus--undo-computed-slot-p (svref ra 1) (svref slots i))
+                                  always (or (om-undo-computed-slot-p (svref ra 1) (svref slots i))
                                              (equiv (svref ra (+ i 2)) (svref rb (+ i 2)))))))))))
-      (equiv (om-plus-state-root s1) (om-plus-state-root s2)))))
+      (equiv (om-state-root s1) (om-state-root s2)))))
 
-(defun om-plus--undo-write (state)
+(defun om-undo-write (state)
   "Put the recorded values back in the instances of STATE."
-  (dolist (rec (om-plus-state-records state))
+  (dolist (rec (om-state-records state))
     (let* ((x (svref rec 0)) (class (svref rec 1))
-           (slots (om-plus--undo-class-slots class)))
+           (slots (om-undo-class-slots class)))
       (unless (eq (class-of x) class) (change-class x class))
       (dotimes (i (length slots))
         (let ((s (svref slots i)) (v (svref rec (+ i 2))))
           (cond ((eq v '%unbound) (slot-makunbound x s))
-                ((and (slot-boundp x s) (om-plus--undo-same-p (slot-value x s) v)) nil)
+                ((and (slot-boundp x s) (om-undo-same-p (slot-value x s) v)) nil)
                 (t (setf (slot-value x s) (copy-tree v)))))))))
 
 ;;; History (one per editor)
 
-(defstruct om-plus-edit-history
+(defstruct om-edit-history
   cur undo redo
   (event t)      ; a click or a key happened since the last recorded change
   (time 0))      ; of the last recorded change
 
-(defvar *om-plus-edit-histories* (make-hash-table :test 'eq :weak-kind :key))
+(defvar *om-edit-histories* (make-hash-table :test 'eq :weak-kind :key))
 
-(defun om-plus--edit-history (ed)
-  (or (gethash ed *om-plus-edit-histories*)
-      (setf (gethash ed *om-plus-edit-histories*) (make-om-plus-edit-history))))
+(defun om-edit-history (ed)
+  (or (gethash ed *om-edit-histories*)
+      (setf (gethash ed *om-edit-histories*) (make-om-edit-history))))
 
-(defun om-plus--edit-checkpoint (editor &optional reported)
+(defun om-edit-checkpoint (editor &optional reported)
   "If the object of EDITOR changed since the last look, push the previous state on
 the undo stack. REPORTED: called after a modification, not before a click or a key."
-  (unless (or *om-plus-restoring* (not *om-plus-undo-enabled*))
+  (unless (or *om-restoring* (not *om-undo-enabled*))
     (handler-case
-        (let ((ed (om-plus--undo-owner editor)))
-          (when (and ed (om-plus--undo-instance-p (object ed)))
-            (let* ((h (om-plus--edit-history ed))
-                   (cur (om-plus-edit-history-cur h)))
+        (let ((ed (om-undo-owner editor)))
+          (when (and ed (om-undo-instance-p (object ed)))
+            (let* ((h (om-edit-history ed))
+                   (cur (om-edit-history-cur h)))
               ;; another type of object came in the editor: the old states are useless
-              (when (and cur (not (eq (class-of (om-plus-state-root cur)) (class-of (object ed)))))
-                (setf cur nil (om-plus-edit-history-undo h) nil (om-plus-edit-history-redo h) nil))
-              (multiple-value-bind (new changed) (om-plus--undo-capture (object ed) cur)
-                (when (and changed cur (om-plus--undo-equivalent-p cur new))
-                  (setf (om-plus-edit-history-cur h) new changed nil))
+              (when (and cur (not (eq (class-of (om-state-root cur)) (class-of (object ed)))))
+                (setf cur nil (om-edit-history-undo h) nil (om-edit-history-redo h) nil))
+              (multiple-value-bind (new changed) (om-undo-capture (object ed) cur)
+                (when (and changed cur (om-undo-equivalent-p cur new))
+                  (setf (om-edit-history-cur h) new changed nil))
                 (when changed
                   (let ((now (/ (get-internal-real-time) internal-time-units-per-second)))
                     (when cur
                       (unless (and reported
-                                   (not (om-plus-edit-history-event h))
-                                   (om-plus-edit-history-undo h)
-                                   (< (- now (om-plus-edit-history-time h)) *om-plus-undo-merge-time*))
-                        (setf (om-plus-state-table cur) nil)
-                        (push cur (om-plus-edit-history-undo h))
-                        (when (> (length (om-plus-edit-history-undo h)) *om-plus-undo-levels*)
-                          (setf (om-plus-edit-history-undo h)
-                                (subseq (om-plus-edit-history-undo h) 0 *om-plus-undo-levels*))))
-                      (setf (om-plus-edit-history-redo h) nil))
-                    (setf (om-plus-edit-history-cur h) new
-                          (om-plus-edit-history-event h) nil
-                          (om-plus-edit-history-time h) now)))
-                (unless reported (setf (om-plus-edit-history-event h) t))))))
-      (error (e) (setf *om-plus-last-error* e) nil))))
+                                   (not (om-edit-history-event h))
+                                   (om-edit-history-undo h)
+                                   (< (- now (om-edit-history-time h)) *om-undo-merge-time*))
+                        (setf (om-state-table cur) nil)
+                        (push cur (om-edit-history-undo h))
+                        (when (> (length (om-edit-history-undo h)) *om-undo-levels*)
+                          (setf (om-edit-history-undo h)
+                                (subseq (om-edit-history-undo h) 0 *om-undo-levels*))))
+                      (setf (om-edit-history-redo h) nil))
+                    (setf (om-edit-history-cur h) new
+                          (om-edit-history-event h) nil
+                          (om-edit-history-time h) now)))
+                (unless reported (setf (om-edit-history-event h) t))))))
+      (error (e) (setf *om-last-error* e) nil))))
 
-(defun om-plus--edit-step (editor direction)
+(defun om-edit-step (editor direction)
   "DIRECTION :undo or :redo."
-  (om-plus--edit-checkpoint editor)
-  (let* ((ed (om-plus--undo-owner editor))
-         (h (om-plus--edit-history ed))
-         (cur (om-plus-edit-history-cur h))
+  (om-edit-checkpoint editor)
+  (let* ((ed (om-undo-owner editor))
+         (h (om-edit-history ed))
+         (cur (om-edit-history-cur h))
          (state (if (eq direction :undo)
-                    (pop (om-plus-edit-history-undo h))
-                    (pop (om-plus-edit-history-redo h)))))
+                    (pop (om-edit-history-undo h))
+                    (pop (om-edit-history-redo h)))))
     (if (null state)
         (progn (om-beep) nil)
-        (let ((*om-plus-restoring* t))
-          (setf (om-plus-state-table cur) nil)
+        (let ((*om-restoring* t))
+          (setf (om-state-table cur) nil)
           (if (eq direction :undo)
-              (push cur (om-plus-edit-history-redo h))
-              (push cur (om-plus-edit-history-undo h)))
+              (push cur (om-edit-history-redo h))
+              (push cur (om-edit-history-undo h)))
           (handler-case
               (progn
-                (om-plus--undo-write state)
+                (om-undo-write state)
                 ;; the box was evaluated since then: its value was another object
-                (unless (eq (object ed) (om-plus-state-root state))
-                  (setf (object ed) (om-plus-state-root state))
+                (unless (eq (object ed) (om-state-root state))
+                  (setf (object ed) (om-state-root state))
                   (when (typep (ref ed) '(or ombox ominstance))
                     (set-value (ref ed) (object ed))))
-                (om-plus--undo-refresh ed))
-            (error (e) (setf *om-plus-last-error* e) (om-beep)))
+                (om-undo-refresh ed))
+            (error (e) (setf *om-last-error* e) (om-beep)))
           ;; looked at again after the redisplay, which may complete some slots
-          (setf (om-plus-edit-history-cur h) (values (om-plus--undo-capture (object ed) nil))
-                (om-plus-edit-history-event h) t)
+          (setf (om-edit-history-cur h) (values (om-undo-capture (object ed) nil))
+                (om-edit-history-event h) t)
           t))))
 
-(defun om-plus--in-object-p (x root)
+(defun om-in-object-p (x root)
   "Is the instance X still somewhere in ROOT?"
   (loop for y = x then (ignore-errors (parent y))
         for p = (and y (ignore-errors (parent y)))
@@ -520,19 +520,19 @@ the undo stack. REPORTED: called after a modification, not before a click or a k
 
 ;;; Which editors
 
-(defgeneric om-plus--undo-owner (editor)
+(defgeneric om-undo-owner (editor)
   (:documentation "The editor whose object is recorded when EDITOR is used (EDITOR
 itself, or the one it was opened from); NIL = keep OM's undo."))
-(defgeneric om-plus--undo-refresh (editor)
+(defgeneric om-undo-refresh (editor)
   (:documentation "Redisplay EDITOR after its object was restored, and tell its box."))
 
-(defmethod om-plus--undo-owner ((self t)) nil)
+(defmethod om-undo-owner ((self t)) nil)
 
 
-;;; om-plus loads its source files without compiling them. These functions run at
+;;; om loads its source files without compiling them. These functions run at
 ;;; every click and key: interpreted, a look at a large poly takes 2 s, not 15 ms.
-(dolist (f '(om-plus--undo-class-slots om-plus--undo-instance-p om-plus--undo-same-p
-             om-plus--undo-computed-slot-p om-plus--undo-record om-plus--undo-capture
-             om-plus--undo-equivalent-p om-plus--undo-write
-             om-plus--edit-checkpoint om-plus--edit-step om-plus--in-object-p))
+(dolist (f '(om-undo-class-slots om-undo-instance-p om-undo-same-p
+             om-undo-computed-slot-p om-undo-record om-undo-capture
+             om-undo-equivalent-p om-undo-write
+             om-edit-checkpoint om-edit-step om-in-object-p))
   (unless (compiled-function-p (fdefinition f)) (compile f)))

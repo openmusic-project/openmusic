@@ -27,33 +27,33 @@
 
 ;;; SCORES
 
-(defmethod om-plus--undo-owner ((self scoreeditor))
+(defmethod om-undo-owner ((self scoreeditor))
   ;; internal editors edit a part of the score: one history, the one of the score
-  (or (and (editorview-p (ref self)) (om-plus--undo-owner (ref self)))
+  (or (and (editorview-p (ref self)) (om-undo-owner (ref self)))
       (and (slot-exists-p self 'att-ed)
            (editorview-p (slot-value self 'att-ed))
-           (om-plus--undo-owner (slot-value self 'att-ed)))
+           (om-undo-owner (slot-value self 'att-ed)))
       self))
 
 ;;; the graces are only put in the score when the window is closed
-(defmethod om-plus--undo-owner ((self graceeditor)) self)
-(defmethod om-plus--undo-owner ((self scaleeditor)) nil)
+(defmethod om-undo-owner ((self graceeditor)) self)
+(defmethod om-undo-owner ((self scaleeditor)) nil)
 
-(defun om-plus--undo-redraw-score (ed root updateref)
+(defun om-undo-redraw-score (ed root updateref)
   "Keep what is still in the score in the selection, and redraw."
   (let ((panel (panel ed)))
     (when (listp (selection? panel))
       (setf (selection? panel)
-            (remove-if-not (lambda (x) (and (typep x 'simple-container) (om-plus--in-object-p x root)))
+            (remove-if-not (lambda (x) (and (typep x 'simple-container) (om-in-object-p x root)))
                            (selection? panel))))
     (when (edit-cursor panel)
       (let ((chord (ignore-errors (assoc-chord (edit-cursor panel)))))
-        (when (and chord (not (om-plus--in-object-p chord root)))
+        (when (and chord (not (om-in-object-p chord root)))
           (setf (edit-cursor panel) nil))))
     (update-panel panel updateref)
     (when (title-bar ed) (om-invalidate-view (title-bar ed)))))
 
-(defun om-plus--undo-refresh-internals (ed root)
+(defun om-undo-refresh-internals (ed root)
   "The windows opened from ED: redraw them, or close them if their object is gone."
   (when (listp (attached-editors ed))
     ;; OM leaves the closed windows in this list
@@ -63,19 +63,19 @@
     (dolist (win (copy-list (attached-editors ed)))
       (let ((int (ignore-errors (editor win))))
         (when (and int (typep int 'scoreeditor) (not (graceeditor-p int)))
-          (if (om-plus--in-object-p (object int) root)
-              (progn (om-plus--undo-redraw-score int root nil)
-                     (om-plus--undo-refresh-internals int root))
+          (if (om-in-object-p (object int) root)
+              (progn (om-undo-redraw-score int root nil)
+                     (om-undo-refresh-internals int root))
               (om-close-window win)))))))
 
-(defmethod om-plus--undo-refresh ((self scoreeditor))
-  (om-plus--undo-redraw-score self (object self) t)
-  (om-plus--undo-refresh-internals self (object self)))
+(defmethod om-undo-refresh ((self scoreeditor))
+  (om-undo-redraw-score self (object self) t)
+  (om-undo-refresh-internals self (object self)))
 
-(om-plus--undo-hooks scoreeditor scorepanel)
+(om-undo-hooks scoreeditor scorepanel)
 
 ;;; OM's own undo clones the whole score before the keys that edit: not needed any more.
 (defmethod record-undo :around ((self scoreeditor))
-  (if (and *om-plus-undo-enabled* (om-plus--undo-owner self))
-      (om-plus--edit-checkpoint self)
+  (if (and *om-undo-enabled* (om-undo-owner self))
+      (om-edit-checkpoint self)
       (call-next-method)))
