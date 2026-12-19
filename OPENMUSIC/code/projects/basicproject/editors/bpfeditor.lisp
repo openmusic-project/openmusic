@@ -1404,7 +1404,7 @@
          (ymin (list-min (y-points bpf)))
          (ymax (list-max (y-points bpf)))   
          (Mydialog (om-make-window 'om-window
-                                   :size (om-make-point 260 220)
+                                   :size (om-make-point 260 240)
                                    :window-title "BPF Scale"
                                    :resizable nil :maximize nil :minimize nil
                                    :font *om-default-font1*
@@ -1470,15 +1470,9 @@
                                      :enabled t
                                      :font *om-default-font1*
                                      :focus nil))
-         (ok (om-make-dialog-item 'om-button (om-make-point 140 176) (om-make-point 80 20) "OK"
-                                  :di-action (om-dialog-item-act item
-                                               (declare (ignore item))
-                                               ;(om-invalidate-view self)
-                                               (om-close-window mydialog))
-                                  ;:default-button t
-                                  ))
+         
          (center (om-make-view 'om-icon-button 
-                               :position (om-make-point 160 160) 
+                               :position (om-make-point 150 150) 
                                :size (om-make-point 22 22)
                                :id :resize
                                :icon1 "resize" :icon2 "resize-pushed"
@@ -1489,6 +1483,7 @@
                      (om-make-dialog-item 'om-static-text (om-make-point 25 5) (om-make-point 80 18) "X min:"           
                                           :font *om-default-font2*
                                           :bg-color *om-window-def-color*)
+                     
                      (om-make-dialog-item 'om-static-text (om-make-point 125 5) (om-make-point 80 18) "X max:"           
                                           :font *om-default-font2*
                                           :bg-color *om-window-def-color*)
@@ -1498,17 +1493,24 @@
                      (om-make-dialog-item 'om-static-text (om-make-point 125 70) (om-make-point 80 18) "Y max:"           
                                           :font *om-default-font2*
                                           :bg-color *om-window-def-color*)
-                     (om-make-dialog-item 'om-button (om-make-point 20 155) (om-make-point 80 20) "OK"
+                     (om-make-dialog-item 'om-button (om-make-point 20 145) (om-make-point 80 20) "Reset"
                                           :di-action (om-dialog-item-act item
                                                        (declare (ignore item)) 
-                                                       (om-close-window mydialog)
-                                                       ))
-                       
+                                                       (om-set-dialog-item-text x-min "0")
+                                                       (om-set-dialog-item-text x-max "100")
+                                                       (om-set-dialog-item-text y-min "0")
+                                                       (om-set-dialog-item-text y-max "100")
+                                                       (setf (x-points bpf) (om-scale (x-points bpf) 0 100))
+                                                       (setf (y-points bpf) (om-scale (y-points bpf) 0 100))
+                                                       (init-coor-system self)))
+                     (om-make-dialog-item 'om-button (om-make-point 20 190) (om-make-point 80 20) "OK"
+                                          :di-action (om-dialog-item-act item
+                                                       (declare (ignore item)) 
+                                                       (om-close-window mydialog)))
                      x-min x-max
                      y-min y-max
                      center)
-    (om-select-window mydialog)
-    ))
+    (om-select-window mydialog)))
 
 ;;BPF-STRETCH
 
