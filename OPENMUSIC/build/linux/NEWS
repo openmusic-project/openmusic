@@ -24,6 +24,7 @@ IMPROVEMENTS
 
 FIXES
 
+- Score instances editors closes when instance is deleted
 - drag&drop control
 - Multiple Clefs displays octava sign
 - midi and audio preference refresh (pop-up linux)
