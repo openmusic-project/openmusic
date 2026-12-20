@@ -146,9 +146,13 @@ but in all case you can open an editor for the instance slots, see the class Ins
               (editor (make-editor-window (get-editor-class (instance self)) (instance self)
                                           (name self) self)))
           (editorframe self))
-      (setf (editorframe self) (panel 
-                                  (make-editor-window (get-editor-class (instance self)) (instance self)
-                                  (name self) self))))
+      (prog1 
+          (setf (editorframe self) 
+                (panel (make-editor-window (get-editor-class (instance self)) 
+                                           (instance self)
+                                           (name self) self)))
+        (setf (attached-objs (associated-box (instance self))) nil)
+        (push (om-view-container (editorframe self)) (attached-objs (associated-box (instance self))))))
     (if (equal (get-editor-class (instance self)) 'soundeditor)
         (progn
           (unless (pict-sound (instance self))

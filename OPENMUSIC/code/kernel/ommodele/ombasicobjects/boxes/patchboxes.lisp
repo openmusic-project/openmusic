@@ -1639,8 +1639,11 @@ for all boxes in the patch after an evaluation.#ev-once-p#")
 (defmethod do-delete-one-keyword ((self OMBoxInstance)) nil)
 
 (defmethod remove-extra ((self OMPatch) (box OMBoxInstance))
-   (setf (attached-objs (reference box))
-         (remove box (attached-objs self) :test 'equal)))
+  (unless (typep (reference box) 'omlistinstance)
+    (loop for item in (attached-objs (associated-box (instance (reference box)))) 
+          do (om-close-window item)))
+  (setf (attached-objs (reference box))
+        (remove box (attached-objs self) :test 'equal)))
         
 (defmethod update-from-reference ((self OMBoxInstance) &optional (udt? t))
    (declare (ignore udt?)) nil)
