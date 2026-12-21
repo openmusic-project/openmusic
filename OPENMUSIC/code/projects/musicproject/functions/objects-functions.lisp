@@ -658,6 +658,7 @@ gnotes slot of chord"
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 
+
 (defmethod! set-obj-tempo ((self voice) tempo &key (mode :clone))
   :initvals '(t '((1/4 60) nil) :clone)
   :indoc '("voice or poly" "tempo" "mode")
@@ -671,9 +672,11 @@ If <mode> is destructive, tempo of <self> will be destructively changed."
     (if (not (equal mode :destructive))
         (let ((new (clone self)))
         (setf (tempo new) tempo)
+        (propagate-tempo new)
         new)
         (progn 
           (setf (tempo self) tempo)
+          (propagate-tempo self)
           (update-obj self)))))
 
 
@@ -684,24 +687,27 @@ If <mode> is destructive, tempo of <self> will be destructively changed."
             (loop for i in (inside clone)
                   for tp in tempo
                   do (set-obj-tempo i tp :mode :destructive))
+            (propagate-tempo clone)
             clone)
         (progn
           (loop for i in (inside self)
                 for tp in tempo
                 do (set-obj-tempo i tp :mode :destructive))
+          (propagate-tempo self)
           (update-obj self)))
     (if (not (equal mode :destructive))
         (let ((clone (clone self)))
           (loop for i in (inside clone)
                 do (set-obj-tempo i tempo :mode :destructive))
+          (propagate-tempo clone)
           clone)
       (progn
         (loop for i in (inside self)
               do (set-obj-tempo i tempo :mode :destructive))
+        (propagate-tempo self)
         (update-obj self)))
     
     ))
-
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;;;;      SET-OBJ-VEL     ;;;;;;;;
