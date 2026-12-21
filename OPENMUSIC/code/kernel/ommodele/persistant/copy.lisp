@@ -294,7 +294,7 @@
      (setf (show-name copy) ,(show-name self))
      (setf (minieditor? copy) ,(minieditor? self))
      (setf (edition-params copy) ,(copy-value-params (value self) self)) ; (copy-alist ',(edition-params self)))
-     (when (om-option-key-p)
+     (when (and (om-option-key-p) (om-command-key-p))
        (setf (allow-lock copy) "x"))
      copy))
 

@@ -1640,8 +1640,9 @@ for all boxes in the patch after an evaluation.#ev-once-p#")
 
 (defmethod remove-extra ((self OMPatch) (box OMBoxInstance))
   (unless (typep (reference box) 'omlistinstance)
+    (when (associated-box (instance (reference box)))
     (loop for item in (attached-objs (associated-box (instance (reference box)))) 
-          do (om-close-window item)))
+          do (om-close-window item))))
   (setf (attached-objs (reference box))
         (remove box (attached-objs self) :test 'equal)))
         
