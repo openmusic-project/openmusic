@@ -778,6 +778,7 @@
        (mapcar #'(lambda (object)
                    (setf (name object)
 			 (mk-unique-name target-frame (name object)))
+                   (setf (name (value object)) nil);prevent name display in panel
 		   (setf (frame-position object) 
                          (borne-position (om-add-points
                                           (frame-position object)
