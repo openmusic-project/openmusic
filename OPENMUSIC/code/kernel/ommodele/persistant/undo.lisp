@@ -117,18 +117,116 @@
 
 (defun om-restore (pan snap)
   "Replace the contents of the patch shown in PAN by a fresh copy of SNAP."
-  (let ((*om-restoring* t))
-    (let ((frames (get-subframes pan)))
-      (when frames
-        (mapc #'omg-select frames)
-        (delete-general pan)))
-    (let ((boxes (mapcar #'om-copy (first snap))))
+  (let ((*om-restoring* t)
+        (boxes (mapcar #'om-copy (first snap))))
+    ;; one update for the whole rebuild, as editor-paste does
+    (om-with-delayed-update pan
+      (let ((frames (get-subframes pan)))
+        (when frames
+          (mapc #'omg-select frames)
+          (delete-general pan)))
       (dolist (b (reverse boxes))          ; omg-add-element pushes in front
-        (omg-add-element pan (make-frame-from-callobj b)))
-      (remake-draggeds-connections pan pan boxes (second snap))
-      (mapc #'omg-unselect (get-subframes pan))
-      (ignore-errors (om-invalidate-view pan))
-      (length boxes))))
+        (omg-add-element pan (make-frame-from-callobj b))))
+    (remake-draggeds-connections pan pan boxes (second snap))
+    (mapc #'omg-unselect (get-subframes pan))
+    (ignore-errors (om-invalidate-view pan))
+    (length boxes)))
+
+;;; Incremental restore
+;;; Rebuilding every box frame is slow (make-frame-from-callobj: ~2 s for 283
+;;; boxes on LispWorks) and the patch is seen emptied and refilled. Here only
+;;; what differs is changed: boxes that are the same apart from their position
+;;; and their connections are kept (and moved back if needed), the others are
+;;; deleted or rebuilt, and only the connections that differ are remade.
+
+(defun om-box-key (s)
+  "Signature S of a box without its position and its connections."
+  (list* (first s) (second s) (third s) (fifth s)
+         (mapcar (lambda (in) (if (and (consp in) (eq (car in) :connected)) :connected in))
+                 (sixth s))
+         (nthcdr 6 s)))
+
+(defun om-input-table (conns)
+  "(target-index . input) -> connection, from a mk-connection-list."
+  (let ((tab (make-hash-table :test 'equal)))
+    (dolist (c conns tab) (setf (gethash (cons (third c) (fourth c)) tab) c))))
+
+(defun om-restore-incremental (pan target-sig snap)
+  "Make the patch of PAN like SNAP (its signature TARGET-SIG), changing only what differs."
+  (let* ((*om-restoring* t)
+         (patch (object pan))
+         (live (get-elements patch))
+         (live-sig (om-signature live))
+         (n (length target-sig))
+         (result (make-array n :initial-element nil))
+         (free (make-hash-table :test 'equalp))      ; key -> unmatched live boxes
+         (moved nil) (new nil))
+    ;; 1. match: same key and same position first, then same key
+    (loop for b in live for s in live-sig
+          do (push (cons b (fourth s)) (gethash (om-box-key s) free)))
+    (maphash (lambda (k v) (setf (gethash k free) (nreverse v))) free)
+    (dolist (exact '(t nil))
+      (loop for s in target-sig for i from 0
+            unless (aref result i)
+              do (let* ((k (om-box-key s))
+                        (cands (gethash k free))
+                        (c (if exact
+                               (find (fourth s) cands :key #'cdr :test #'equalp)
+                               (first cands))))
+                   (when c
+                     (setf (aref result i) (car c)
+                           (gethash k free) (remove c cands :test #'eq))))))
+    (let ((removed (loop for v being the hash-values of free nconc (mapcar #'car v))))
+      (om-with-delayed-update pan
+        ;; 2. delete the live boxes that are not in the target
+        (when removed
+          (mapc #'omg-unselect (get-actives pan))
+          (dolist (c (get-connections pan)) (setf (selected? c) nil))
+          (dolist (b removed)
+            (let ((fr (car (frames b)))) (when fr (omg-select fr))))
+          (delete-general pan))
+        ;; 3. rebuild the missing boxes, without connections
+        (loop for i below n
+              unless (aref result i)
+                do (let ((b (om-copy (nth i (first snap)))))
+                     (dolist (in (inputs b)) (setf (connected? in) nil))
+                     (omg-add-element pan (make-frame-from-callobj b))
+                     (setf (aref result i) b)
+                     (push b new))))
+      ;; 4. move back the kept boxes
+      (loop for s in target-sig for i from 0
+            for b = (aref result i)
+            for xy = (fourth s)
+            for fr = (and (not (member b new :test #'eq)) (car (frames b)))
+            when (and xy fr (not (equalp xy (om-xy (frame-position b)))))
+              do (omGMoveObject fr (om-make-point (first xy) (second xy)))
+                 (push fr moved))
+      ;; 5. boxes in the order of the target state (signatures and snapshots agree)
+      (let ((boxes (coerce result 'list)))
+        (setf (boxes patch) boxes)
+        ;; 6. remake the connections that differ
+        (let ((want (om-input-table (second snap)))
+              (have (om-input-table (mk-connection-list boxes)))
+              (touched nil))
+          (loop for b in boxes for k from 0
+                do (loop for j from 0 below (length (inputs b))
+                         for w = (gethash (cons k j) want)
+                         for h = (gethash (cons k j) have)
+                         unless (equalp w h)
+                           do (when h
+                                (remove-connection (car (frames b)) j)
+                                (setf (connected? (nth j (inputs b))) nil))
+                              (when w
+                                (let ((c (load-connection (copy-tree w)))) ; modifies its list
+                                  (omNG-connect (nth (first c) boxes) (second c)
+                                                b (fourth c) (fifth c) (sixth c))))
+                              (pushnew b touched)))
+          (dolist (b touched)
+            (update-graphic-connections (car (frames b)) boxes)))
+        (when moved (make-move-after pan moved))
+        (mapc #'omg-unselect (get-subframes pan))
+        (ignore-errors (om-invalidate-view pan))
+        n))))
 
 ;;; History 
 
@@ -165,7 +263,9 @@
         (handler-case
             (let ((state (first stack))
                   (cur (om-history-cur h)))
-              (om-restore pan (cdr state))
+              ;; only what differs; if that fails, rebuild the whole patch
+              (handler-case (om-restore-incremental pan (car state) (cdr state))
+                (error (e) (setf *om-last-error* e) (om-restore pan (cdr state))))
               (if (eq direction :undo)
                   (setf (om-history-undo h) (rest stack)
                         (om-history-redo h) (cons cur (om-history-redo h)))
