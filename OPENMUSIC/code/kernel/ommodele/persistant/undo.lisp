@@ -55,7 +55,7 @@
 
 (defstruct om-history cur undo redo)   ; cur = (signature . snapshot)
 
-(defvar *om-histories* (make-hash-table :test 'eq :weak-kind :key))
+(defvar *om-histories* (make-hash-table :test 'eq #+lispworks :weak-kind #+sbcl :weakness #+(or lispworks sbcl) :key))
 (defvar *om-restoring* nil)
 (defvar *om-last-error* nil "Last error caught by om (never shown in a dialog).")
 
@@ -438,7 +438,7 @@ the measures of a voice, even when the command finally changed nothing."
   (event t)      ; a click or a key happened since the last recorded change
   (time 0))      ; of the last recorded change
 
-(defvar *om-edit-histories* (make-hash-table :test 'eq :weak-kind :key))
+(defvar *om-edit-histories* (make-hash-table :test 'eq #+lispworks :weak-kind #+sbcl :weakness #+(or lispworks sbcl) :key))
 
 (defun om-edit-history (ed)
   (or (gethash ed *om-edit-histories*)

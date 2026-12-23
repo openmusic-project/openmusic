@@ -424,7 +424,8 @@
 (defun om-audio-program-dirs ()
   "Folders (strings ending with /) where the programs are looked for: the usual ones, then PATH."
   (let* ((home (string-right-trim "/" (namestring (user-homedir-pathname))))
-         (path (or (ignore-errors (lw:environment-variable "PATH")) ""))
+         ;(path (or (ignore-errors (lw:environment-variable "PATH")) ""))
+         (path  "")
          (dirs (append (list "/usr/bin" "/usr/local/bin" "/snap/bin"
                              "/opt/ocenaudio/bin" "/opt/REAPER" "/opt/Partiels")
                        (mapcar (lambda (d) (concatenate 'string home d))
