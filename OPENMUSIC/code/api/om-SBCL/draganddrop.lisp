@@ -103,7 +103,7 @@
   ;; CAPI normally derives the proposal from the native drag session.  Alloy's
   ;; pointer events carry no modifiers, so use the keyboard state maintained by
   ;; actions.lisp; Option is OM's established copy modifier.
-  (and (om-option-key-p) :copy))
+   (and (or (om-command-key-p) (om-option-key-p)) :copy))	
 
 (defun %make-capi-drop-object (pane location payload
                                &key
