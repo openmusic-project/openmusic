@@ -121,31 +121,91 @@
 |#
 
 
+;;; On GTK, capi:drag-pane-object does not return until the drop: it runs
+;;; its own event loop and grabs the pointer until button 1 is released.
+;;; Two cases left the drag hanging:
+;;;  - the motion event that starts the drag was handled after the button
+;;;    had already been released (quick click with a small jitter): GTK then
+;;;    waits for a release that never comes;
+;;;  - motion events still queued were handled by that inner loop and
+;;;    started a second drag inside the first one.
+
+(defvar *om-drag-in-progress* nil)
+
+#+linux
+(progn
+  (fli:register-module "libX11.so.6" :connection-style :immediate)
+  (fli:define-foreign-function (x-open-display "XOpenDisplay")
+      ((name :pointer)) :result-type :pointer :module "libX11.so.6")
+  (fli:define-foreign-function (x-close-display "XCloseDisplay")
+      ((display :pointer)) :result-type :int :module "libX11.so.6")
+  (fli:define-foreign-function (x-default-root-window "XDefaultRootWindow")
+      ((display :pointer)) :result-type :unsigned-long :module "libX11.so.6")
+  (fli:define-foreign-function (x-query-pointer "XQueryPointer")
+      ((display :pointer) (w :unsigned-long)
+       (root-return (:pointer :unsigned-long)) (child-return (:pointer :unsigned-long))
+       (root-x (:pointer :int)) (root-y (:pointer :int))
+       (win-x (:pointer :int)) (win-y (:pointer :int))
+       (mask (:pointer (:unsigned :int))))
+    :result-type :int :module "libX11.so.6"))
+
+(defun mouse-button-1-down-p ()
+  "Is button 1 physically down now (not as of the event being handled)?
+T when it cannot be told."
+  #+linux
+  (let ((rep (ignore-errors
+               (let ((dpy (x-open-display fli:*null-pointer*)))
+                 (if (fli:null-pointer-p dpy)
+                     :unknown
+                   (unwind-protect
+                       (fli:with-dynamic-foreign-objects ((root :unsigned-long) (child :unsigned-long)
+                                                          (rx :int) (ry :int) (wx :int) (wy :int)
+                                                          (mask (:unsigned :int)))
+                         (if (zerop (x-query-pointer dpy (x-default-root-window dpy)
+                                                     root child rx ry wx wy mask))
+                             :unknown
+                           (if (logbitp 8 (fli:dereference mask)) :down :up))) ;; Button1Mask
+                     (x-close-display dpy)))))))
+    (not (eq rep :up)))
+  #-linux t)
+
 (defun internal-drag-start (self)
   (and (not *double-click-lock*)
+       (mouse-button-1-down-p)
        (om-drag-start self)
        *click-motion-view*
        ;*clicked-view*
-       (capi:drag-pane-object  
-        ;(om-get-view self)  
-        (capi::pane-layout (capi::top-level-interface self))
-        self 
-        :plist (list :om-object self) ; :string "OM" 
-        :operations '(:move :copy)
-        :image-function #'(lambda (pane) (build-d&d-image self pane))
-        )))
+       (let ((*om-drag-in-progress* t))
+         (capi:drag-pane-object
+          ;(om-get-view self)
+          (capi::pane-layout (capi::top-level-interface self))
+          self
+          :plist (list :om-object self) ; :string "OM"
+          :operations '(:move :copy)
+          :image-function #'(lambda (pane) (build-d&d-image self pane))
+          ))))
 
 
 
 (defmethod om-click-motion-handler :before ((self om-drag-view) pos)
-  (unless *click-motion-action* ;; cf. transient-drawing.lisp
+  (unless (or *click-motion-action* ;; cf. transient-drawing.lisp
+              *om-drag-in-progress*)
     (setf (om-drag-view-cursor-pos self) pos)
     (internal-drag-start self)))
 
 (defvar *last-pinboard-under-mouse* nil)
 
+;;; An error in a drop must not unwind (as ABORT did) through the GTK drag
+;;; loop: the drag would never be finished and the pointer stays grabbed.
 (defmethod om-drop-callback ((self t) drop-object stage)
-  (handler-bind ((error #'abort))
+  (handler-case (om-drop-callback-internal self drop-object stage)
+    (error (err)
+      (print (format nil "Error in drag and drop: ~A" err))
+      (ignore-errors (setf (capi:drop-object-drop-effect drop-object) nil))
+      nil)))
+
+(defmethod om-drop-callback-internal ((self t) drop-object stage)
+  (progn
     (flet ((set-effect-for-operation (drop-object)
 	     ;; In a real application, this would be clever about which effects to allow.
              (dolist (effect (if (or (om-command-key-p) (om-option-key-p))
