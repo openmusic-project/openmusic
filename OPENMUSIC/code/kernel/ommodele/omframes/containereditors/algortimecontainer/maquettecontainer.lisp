@@ -47,6 +47,7 @@
 
 (defclass MaquetteEditor (object-editor patchEditor play-editor-mixin) 
    ((rulermetric :initform nil :accessor rulermetric)
+    (maq-undo-history :initform nil :accessor maq-undo-history)   ; see maquette-undo.lisp
     (patchview :accessor patchview :initform nil :initarg :patchview)))
 
 (defmethod get-control-h ((self MaquetteEditor)) (call-next-method))

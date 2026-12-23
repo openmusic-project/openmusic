@@ -155,6 +155,7 @@
 "ommodele/persistant/old-compat"
 "ommodele/persistant/finder"
 "ommodele/persistant/undo"
+"ommodele/persistant/maquette-undo"
 "ommodele/persistant/export-to-ompython"
                                                             
 ;-----------Menu----------------------------------- 

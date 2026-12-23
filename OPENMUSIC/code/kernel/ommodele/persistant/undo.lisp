@@ -39,7 +39,7 @@
 ;;;   Cmd+Z puts back the previous state, Cmd+Shift+Z (Edit > Redo) goes forward.
 ;;;
 ;;; Limits (v0.1)
-;;;   - Only plain patch editors. Maquettes, loops and patches that contain
+;;;   - Only plain patch editors (for maquettes see maquette-undo.lisp). Loops and patches that contain
 ;;;     input/output boxes (abstractions) keep OM's original undo: removing and
 ;;;     re-adding an input box would cut the connections in the parent patches.
 ;;;   - Undo restores the patch, not the results already computed in the boxes:
@@ -236,6 +236,8 @@
 
 (defun om-checkpoint (pan)
   "If the patch changed since the last look, push the previous state on the undo stack."
+  (when (typep pan 'maquettepanel)
+    (return-from om-checkpoint (maq-checkpoint pan)))         ; maquette-undo.lisp
   (unless *om-restoring*
     (handler-case
         (when (om-panel-p pan)
@@ -291,8 +293,12 @@
     (when pan (om-checkpoint pan)))
   (call-next-method))
 
-;;; Keys: the handle-key-event :around method on patchpanel is in arrange.lisp
-;;; (it calls om-checkpoint before every key, and handles the arrange keys).
+;;; Keys. (The arrange.lisp of om-plus replaces this method by its own, which looks
+;;; at the patch too, for the history of om-plus, and handles the arrange keys.)
+(defmethod handle-key-event :around ((self patchpanel) char)
+  (declare (ignore char))
+  (om-checkpoint self)
+  (call-next-method))
 
 (defmethod editor-paste :around ((self relationeditor))
   (ignore-errors (om-checkpoint (panel self)))
