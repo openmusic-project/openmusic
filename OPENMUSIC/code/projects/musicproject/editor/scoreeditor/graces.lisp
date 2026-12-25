@@ -765,7 +765,9 @@ returns them with real chords"
     (loop for i from 0 to (- (length atoms) 1) do
             (let* ((cur-atom (nth i atoms))
                    (next-atom (nth (+ i 1) atoms))
-                   (prev-atom (unless (zerop i) (nth (- i 1) atoms))) )
+                   (prev-atom (unless (zerop i) (nth (- i 1) atoms)))
+                 ;; local: two editors may draw at the same time
+                 shared-beams propres-beams)
               (cond
                ((or (= i 0) (first-of-group? cur-atom))
                 (setf shared-beams (if next-atom (set-shared-from-prev cur-atom next-atom) 0))

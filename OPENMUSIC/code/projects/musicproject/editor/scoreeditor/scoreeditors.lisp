@@ -2860,7 +2860,9 @@ or NIL if some object is not inside one voice (e.g. the poly itself)."
 (defmethod get-score-class-panel ((self chordseqEditor)) 'chordseqPanel)
 
 (defmethod do-editor-null-event ((self chordseqEditor))
-  (om-invalidate-view (panel self)) 
+  ;; mouse moved: redraw only while playing (redrawing on each move flickers)
+  (when (equal (state (player self)) :play)
+    (om-invalidate-view (panel self)))
   #+(or linux win32)(when (equal (state (player self)) :play)
                       (capi:manipulate-pinboard (panel self) 
                                                 (slot-value (panel self) 'oa::animation)
@@ -3687,7 +3689,9 @@ or NIL if some object is not inside one voice (e.g. the poly itself)."
 (defmethod get-score-class-panel ((self measureEditor)) 'measurepanel)
 
 (defmethod do-editor-null-event ((self measureEditor))
-  (om-invalidate-view (panel self)) 
+  ;; mouse moved: redraw only while playing (redrawing on each move flickers)
+  (when (equal (state (player self)) :play)
+    (om-invalidate-view (panel self)))
   #+(or linux win32)(when (equal (state (player self)) :play)
                       (capi:manipulate-pinboard (panel self) 
                                                 (slot-value (panel self) 'oa::animation)
@@ -3889,7 +3893,9 @@ or NIL if some object is not inside one voice (e.g. the poly itself)."
 
 
 (defmethod do-editor-null-event ((self voiceEditor))
-  (om-invalidate-view (panel self)) 
+  ;; mouse moved: redraw only while playing (redrawing on each move flickers)
+  (when (equal (state (player self)) :play)
+    (om-invalidate-view (panel self)))
   #+(or linux win32)(when (equal (state (player self)) :play)
                       (capi:manipulate-pinboard (panel self) 
                                                 (slot-value (panel self) 'oa::animation)
@@ -4196,7 +4202,9 @@ or NIL if some object is not inside one voice (e.g. the poly itself)."
 
 
 (defmethod do-editor-null-event ((self polyEditor))
-  (om-invalidate-view (panel self))
+  ;; mouse moved: redraw only while playing (redrawing on each move flickers)
+  (when (equal (state (player self)) :play)
+    (om-invalidate-view (panel self)))
   #+(or linux win32)(when (equal (state (player self)) :play)
                       (capi:manipulate-pinboard (panel self) 
                                                 (slot-value (panel self) 'oa::animation)                                                :add-top))

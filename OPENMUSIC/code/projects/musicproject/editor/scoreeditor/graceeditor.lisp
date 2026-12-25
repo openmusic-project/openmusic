@@ -289,7 +289,9 @@ close-editor-after and close-editor-before."
 (defmethod get-score-class-panel ((self graceEditor)) 'gracepanel)
 
 (defmethod do-editor-null-event ((self graceEditor))
-  #+linux (om-invalidate-view (panel self)) 
+  ;; mouse moved: redraw only while playing (redrawing on each move flickers)
+  (when (equal (state (player self)) :play)
+    (om-invalidate-view (panel self)))
   #+(or linux win32)(when (equal (state (player self)) :play)
                       (capi:manipulate-pinboard (panel self) 
                                                 (slot-value (panel self) 'oa::animation)
