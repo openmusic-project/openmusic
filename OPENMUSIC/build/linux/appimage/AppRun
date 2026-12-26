@@ -1,0 +1,40 @@
+#!/bin/sh
+# Start OpenMusic from an AppImage (or from an extracted AppDir).
+HERE=$(dirname "$(readlink -f "$0")")
+OM=$HERE/usr/share/openmusic
+RUN=$(mktemp -d "${TMPDIR:-/tmp}/openmusic.XXXXXX") || exit 1
+trap 'rm -rf "$RUN"' EXIT
+trap 'exit 129' HUP; trap 'exit 130' INT; trap 'exit 143' TERM
+
+# Libraries: use the host's copy when it has one, else the bundled one.
+mkdir "$RUN/lib"
+known=$(PATH=$PATH:/sbin:/usr/sbin ldconfig -p 2>/dev/null | grep 'x86-64')
+host_lib() { printf '%s\n' "$known" | awk -v n="$1" '$1 == n { print $NF; exit }'; }
+for f in "$HERE"/usr/lib/bundled/*; do
+  n=${f##*/}
+  [ -n "$(host_lib "$n")" ] || ln -s "$f" "$RUN/lib/$n"
+done
+# OM opens these by their unversioned names. LispWorks finds host libraries through
+# ldconfig, but the bundled ones need links with those names.
+for n in libportmidi.so.0 libsndfile.so.1 libsamplerate.so.0 libfluidsynth.so.2 \
+         libjack.so.0 libGLU.so.1 libGL.so.1; do
+  if [ -e "$RUN/lib/$n" ]; then t=$RUN/lib/$n; else t=$(host_lib "$n"); fi
+  [ -z "$t" ] || ln -s "$t" "$RUN/lib/${n%.so.*}.so"
+done
+
+# OM's music fonts, in addition to the host's fonts.
+cat > "$RUN/fonts.conf" <<EOF
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <include ignore_missing="yes">${FONTCONFIG_FILE:-/etc/fonts/fonts.conf}</include>
+  <dir>$OM/resources/fonts/linux</dir>
+</fontconfig>
+EOF
+export FONTCONFIG_FILE="$RUN/fonts.conf"
+
+# init/appimage.lisp restores LD_LIBRARY_PATH for the programs OM launches.
+export OM_HOST_LD_LIBRARY_PATH="$LD_LIBRARY_PATH"
+export LD_LIBRARY_PATH="$RUN/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
+"$OM/openmusic-image" "$@"

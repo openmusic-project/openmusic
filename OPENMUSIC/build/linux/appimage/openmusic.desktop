@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OpenMusic
+GenericName=Visual programming for music composition
+Exec=openmusic
+Icon=omlogo
+Terminal=false
+Categories=AudioVideo;Audio;Midi;Development;
