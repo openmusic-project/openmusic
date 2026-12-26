@@ -337,12 +337,13 @@
 		       :directory 
 		       #+cocoa(butlast (pathname-directory (truename (PATHNAME-LOCATION (LISP-IMAGE-NAME)))) 3)
 		       #+win32(pathname-directory (truename (PATHNAME-LOCATION (LISP-IMAGE-NAME))))
-		       #+linux (pathname-directory
-				(cond ((member (second (pathname-directory (lisp-image-name))) '("usr" "opt") :test #'string=)
-				       (make-pathname :directory (append (butlast (pathname-directory
-										   (truename (pathname-location (lisp-image-name)))))
-									 '("share" "openmusic"))))
-				      (t (truename (pathname-location (lisp-image-name)))))))
+		       ;; resolve symlinks first: with merged-/usr (/bin -> /usr/bin) the image
+		       ;; can be reported as /bin/openmusic, depending on the order of PATH
+		       #+linux (let ((dir (pathname-directory
+					   (truename (pathname-location (lisp-image-name))))))
+				 (if (member (second dir) '("usr" "opt") :test #'string=)
+				     (append (butlast dir) '("share" "openmusic"))
+				   dir)))
 	    cl-user::*om-src-directory* *om-root*)
       (setf *om-root* cl-user::*om-src-directory*)))
 
