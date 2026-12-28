@@ -82,7 +82,8 @@
         (if (om-shift-key-p) (setf (shift-key-p *OM-drag&drop-handler*) t)
           (setf (shift-key-p *OM-drag&drop-handler*) nil))
 	(setf (dragged-view *OM-drag&drop-handler*)  theview
-	      (initial-mouse-pos *OM-drag&drop-handler*) (om-mouse-position theview)
+	      ;; where the button was pressed, not where the pointer is now
+	      (initial-mouse-pos *OM-drag&drop-handler*) (om-convert-coordinates (oa::om-drag-view-cursor-pos view) view theview)
 	      (dragged-list-objs *OM-drag&drop-handler*) (get-actives container)
 	      (container-view *OM-drag&drop-handler*) container
 	      (true-dragged-view *OM-drag&drop-handler*) view

@@ -187,10 +187,17 @@ T when it cannot be told."
 
 
 
+;;; The grab point is where the button was pressed. It is recorded at the click:
+;;; when the first motion event is handled the pointer has already moved, and the
+;;; dragged image and the dropped box would be shifted by that distance.
+(defmethod om-view-click-handler :before ((self om-drag-view) pos)
+  (unless *om-drag-in-progress*
+    (setf (om-drag-view-cursor-pos self) pos)))
+
 (defmethod om-click-motion-handler :before ((self om-drag-view) pos)
+  (declare (ignore pos))
   (unless (or *click-motion-action* ;; cf. transient-drawing.lisp
               *om-drag-in-progress*)
-    (setf (om-drag-view-cursor-pos self) pos)
     (internal-drag-start self)))
 
 (defvar *last-pinboard-under-mouse* nil)

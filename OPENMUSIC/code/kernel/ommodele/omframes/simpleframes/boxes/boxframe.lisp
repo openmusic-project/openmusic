@@ -939,6 +939,22 @@
 (defmethod get-pos-in-object ((self omboxframe) where)
   (om-add-points (om-view-position self) where))
 
+;;; The small views of a box do not receive drops themselves: a drop on one of
+;;; them (e.g. on an outlet) is a drop on the box. Otherwise it was ignored.
+(defun drop-in-container (view dragged-view position effect)
+  (let ((container (om-view-container view)))
+    (when container
+      (om-drag-receive container dragged-view position effect))))
+
+(defmethod om-drag-receive ((view outfleche) (dragged-view t) position &optional (effect nil))
+  (drop-in-container view dragged-view position effect))
+(defmethod om-drag-receive ((view input-funboxframe) (dragged-view t) position &optional (effect nil))
+  (drop-in-container view dragged-view position effect))
+(defmethod om-drag-receive ((view c-resize-box) (dragged-view t) position &optional (effect nil))
+  (drop-in-container view dragged-view position effect))
+(defmethod om-drag-receive ((view lock-button) (dragged-view t) position &optional (effect nil))
+  (drop-in-container view dragged-view position effect))
+
 ;;; formerly drag-tracking-enter-view
 (defmethod om-drag-enter-view ((view omboxframe)) nil)
 ;;; formerly drag-tracking-leave-view

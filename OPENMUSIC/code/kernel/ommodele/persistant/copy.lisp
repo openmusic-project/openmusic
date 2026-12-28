@@ -142,8 +142,13 @@
 
 ;----boxes
 
+(defvar *box-value-copies* nil
+  "Copies already made of some box values: list of (value . copy). See om-snapshot in undo.lisp.")
+
 (defmethod update-boxes (oldbox newbox)
-  (setf (value newbox) (eval (omNG-copy (value oldbox)))) 
+  (setf (value newbox) 
+        (let ((known (assoc (value oldbox) *box-value-copies* :test 'eq)))
+          (if known (cdr known) (eval (omNG-copy (value oldbox))))))
   (setf (frame-position newbox) (borne-position (frame-position oldbox)))
   (setf (frame-size newbox) (frame-size oldbox))
   (setf (frame-name newbox) (frame-name oldbox))
