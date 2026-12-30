@@ -49,20 +49,41 @@
 
 ;;; ==== SPECIAL ICON : id = number
 
+;;; The names of the icon files are kept for each folder: reading the folder for
+;;; every box made patches slow to open. A folder is read again when its
+;;; modification date changes (icon added or removed).
+(defvar *icon-names-cache* nil "List of (folder date table), table: icon id -> file name")
+
+(defun read-icon-names (dir)
+  (let ((table (make-hash-table :test 'eql)))
+    (loop for file in (om-directory dir :directories nil :files t :sorted? nil)
+          for name = (pathname-name file)
+          when (and (stringp name) (> (length name) 0))
+          do (let* ((value (ignore-errors (read-from-string name)))
+                    (id (if (integerp value) value (and value (internk value)))))
+               ;; the first file found is used, if there are several
+               (when (and id (not (gethash id table)))
+                 (setf (gethash id table) name))))
+    table))
+
+(defun icon-names (dir)
+  (let* ((key (namestring dir))
+         (date (ignore-errors (file-write-date dir)))
+         (entry (find key *icon-names-cache* :key 'first :test 'string=)))
+    (if (and entry date (eql date (second entry)))
+        (third entry)
+      (let ((now (get-universal-time))
+            (table (read-icon-names dir)))
+        ;; dates are in seconds: a folder modified just now may still change
+        (when (and date (< date now))
+          (setf *icon-names-cache*
+                (cons (list key date table)
+                      (remove key *icon-names-cache* :key 'first :test 'string=))))
+        table))))
+
 (defun icon-string-name (icon dir)
-  (let ((fileicon (and dir (find icon (om-directory dir :directories nil :files t)
-                                 :test 'eq :key #'(lambda (file) 
-                                                    (let ((read-value 
-                                                           (and (pathname-name file) 
-                                                                (> (length (pathname-name file)) 0)
-                                                                (read-from-string (pathname-name file)))))
-                                                      (if (integerp read-value) 
-                                                          read-value 
-                                                        (internk read-value))))
-                                 ))))
-    
-    (if fileicon (pathname-name fileicon)
-      (format nil "~D" icon))))
+  (or (and dir (gethash icon (icon-names dir)))
+      (format nil "~D" icon)))
 
 ;;; tests if a kernel resource exists for icon number
 (defun om-probe-icon-resource (icon &optional folder)
