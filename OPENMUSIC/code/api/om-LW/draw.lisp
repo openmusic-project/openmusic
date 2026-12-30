@@ -149,6 +149,23 @@
 
 
 
+;; LW 8.1 / GTK3 prints "pixman_region32_init_rect: Invalid rectangle passed"
+;; when the rectangle has a negative size, or lies completely outside the visible
+;; part of the pane (e.g. a box scrolled out of view). Use positive sizes, and
+;; skip what is not visible: there is nothing to redraw.
+(defun invalidate-pane-rectangle (pane x y w h)
+  #-linux (gp::invalidate-rectangle pane x y w h)
+  #+linux
+  (if (and x y w h)
+      (let* ((x1 (min x (+ x w))) (x2 (max x (+ x w)))
+             (y1 (min y (+ y h))) (y2 (max y (+ y h)))
+             (left (or (capi::get-horizontal-scroll-parameters pane :slug-position) 0))
+             (top (or (capi::get-vertical-scroll-parameters pane :slug-position) 0)))
+        (when (and (> x2 left) (< x1 (+ left (gp:port-width pane)))
+                   (> y2 top) (< y1 (+ top (gp:port-height pane))))
+          (gp::invalidate-rectangle pane x1 y1 (- x2 x1) (- y2 y1))))
+    (gp::invalidate-rectangle pane)))
+
 (defmethod om-invalidate-view ((self om-graphic-object) &optional erase)
   (declare (ignore erase))
   (when (and (interface-visible-p self) (om-get-view self))
@@ -163,19 +180,19 @@
   ;(capi:redraw-pinboard-object self)
   (when (item-container self)
     (capi::apply-in-pane-process (item-container self)
-                                 'gp::invalidate-rectangle (item-container self) (item-x self) (item-y self) (vw self) (vh self))
+                                 'invalidate-pane-rectangle (item-container self) (item-x self) (item-y self) (vw self) (vh self))
   ;(mapc 'capi:redraw-pinboard-object (vsubviews self))
     ))
 
 (defmethod om-invalidate-corners ((self om-item-view) topleft bottomright)
   (when (item-container self)
     (capi::apply-in-pane-process (om-get-view self)
-				 'gp::invalidate-rectangle
+				 'invalidate-pane-rectangle
 				 (item-container self) 
 				 (+ (item-x self) (om-point-h topleft)) 
 				 (+ (item-y self) (om-point-v topleft))
-				 (+ (item-x self) (- (om-point-h bottomright) (om-point-h topleft)))
-				 (+ (item-y self) (- (om-point-v bottomright) (om-point-v topleft)))
+				 (- (om-point-h bottomright) (om-point-h topleft))
+				 (- (om-point-v bottomright) (om-point-v topleft))
 				 )))
 
 ;; deprecated
@@ -195,7 +212,7 @@
   (when (interface-visible-p self)
     (capi::apply-in-pane-process 
      (om-get-view self) 
-     'gp::invalidate-rectangle 
+     'invalidate-pane-rectangle 
      (om-get-view self) x y w h
      )
      ;#+lispworks8.1(capi::update-drawing-with-cached-display self x y w h)
@@ -203,11 +220,10 @@
 
 (defmethod om-invalidate-rectangle ((self om-item-view) x y w h)
   (when (item-container self)
-    (gp::invalidate-rectangle (item-container self) 
-                              (+ (item-x self) x) 
-                              (+ (item-y self) y)
-                              (+ (item-x self) w)
-                              (+ (item-y self) h))
+    (invalidate-pane-rectangle (item-container self) 
+                               (+ (item-x self) x) 
+                               (+ (item-y self) y)
+                               w h)
      ;#+lispworks8.1(capi::update-drawing-with-cached-display self x y w h)
     ))
 
