@@ -56,7 +56,7 @@
 ;---------------------------------------------------------------------
 
 (defclass patchPanel (relationPanel) 
-  ((undo-values :initform nil :accessor undo-values)  ; see om-value-copies in undo.lisp
+  ((undo-values :initform nil :accessor undo-values)  ; see om-box-values in undo.lisp
    (undo-inner :initform nil :accessor undo-inner))   ; see om-inner-signature in undo.lisp
 
   #+(and win32 (not ml-maquette)) 

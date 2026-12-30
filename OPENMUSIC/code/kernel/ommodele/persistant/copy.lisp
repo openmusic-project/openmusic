@@ -51,6 +51,13 @@
 
 
 
+(defvar *share-box-values* nil
+  "True while undo.lisp copies boxes: the copy of a box gets the same score, curve
+or list as the box, not a copy of it (see om-shareable-p).")
+
+(defun share-box-value-p (value)
+  (and *share-box-values* (om-shareable-p value)))
+
 ;------------------BASIC OBJECTS
 
 (defmethod omNG-copy ((self OMFolder))
@@ -66,7 +73,7 @@
           (obj (call-next-method))
           (ed-params (copy-value-params instance self)))
      `(let ((copy ,obj))
-        (setf (instance copy) (eval ,(omng-copy instance)))
+        (setf (instance copy) ,(if (share-box-value-p instance) `',instance `(eval ,(omng-copy instance))))
         (set-icon-pos copy ,(om-copy-point (get-icon-pos self)))
         (setf (doc copy) ,(doc self))
         (setf (edition-params copy) ,ed-params)
@@ -77,7 +84,7 @@
    `(let ((copy (make-instance ',(class-name (class-of self))
                             :name ,(name self)
                             :icon ,(icon self))))
-        (setf (instance copy) ,(omng-copy (instance self)))
+        (setf (instance copy) ,(if (share-box-value-p (instance self)) `',(instance self) (omng-copy (instance self))))
         (set-icon-pos copy ,(om-copy-point (get-icon-pos self)))
         copy))
 
@@ -142,13 +149,11 @@
 
 ;----boxes
 
-(defvar *box-value-copies* nil
-  "Copies already made of some box values: list of (value . copy). See om-snapshot in undo.lisp.")
-
 (defmethod update-boxes (oldbox newbox)
   (setf (value newbox) 
-        (let ((known (assoc (value oldbox) *box-value-copies* :test 'eq)))
-          (if known (cdr known) (eval (omNG-copy (value oldbox))))))
+        (if (share-box-value-p (value oldbox))
+            (value oldbox)
+          (eval (omNG-copy (value oldbox)))))
   (setf (frame-position newbox) (borne-position (frame-position oldbox)))
   (setf (frame-size newbox) (frame-size oldbox))
   (setf (frame-name newbox) (frame-name oldbox))

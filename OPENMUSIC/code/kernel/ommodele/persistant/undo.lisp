@@ -150,14 +150,23 @@
 
 ;;; Snapshot and restore (OM's copy/paste machinery) 
 
-(defun om-copy (box) (eval (omng-copy box)))
+(defun om-copy (box)
+  "A copy of BOX, with the same score or curve in it (see om-shareable-p)."
+  (let ((*share-box-values* t)) (eval (omng-copy box))))
 
 (defun om-snapshot (pan)
   (let* ((boxes (get-elements (object pan)))
-         (*box-value-copies* (om-value-copies pan (om-all-boxes boxes))))
-    (setf (undo-inner pan) (om-inner-signature boxes))
-    (list (mapcar #'om-copy boxes)
-          (save-connections pan pan boxes))))
+         (values (om-box-values (om-all-boxes boxes)))
+         ;; an object put in a box is linked to that box: keep the links to the live boxes
+         (links (loop for v in values
+                      when (typep v 'object-in-box) collect (cons v (associated-box v)))))
+    (setf (undo-inner pan) (om-inner-signature boxes)
+          (undo-values pan) values)
+    (unwind-protect
+        (let ((copies (mapcar #'om-copy boxes)))
+          (mapc #'om-detach-copy (om-all-boxes copies))
+          (list copies (save-connections pan pan boxes)))
+      (loop for (v . box) in links do (setf (associated-box v) box)))))
 
 (defun om-restore (pan snap)
   "Replace the contents of the patch shown in PAN by a fresh copy of SNAP."
@@ -297,9 +306,9 @@
                            (subseq (om-history-undo h) 0 *om-undo-levels*)))
                    (setf (om-history-redo h) nil
                          (om-history-cur h) (cons sig (om-snapshot pan))))
-                  ;; only a score, a curve, a loop or a red patch was edited inside: not an
-                  ;; undo step of this patch, but if its box is deleted now, undo must bring
-                  ;; it back as it is
+                  ;; only a loop or a red patch was edited inside, or a box was evaluated: not
+                  ;; an undo step of this patch, but if its box is deleted now, undo must
+                  ;; bring it back as it is
                   ((om-contents-changed-p pan (get-elements (object pan)))
                    (setf (om-history-cur h) (cons sig (om-snapshot pan)))))))
       (error (e) (setf *om-last-error* e) nil))))
@@ -323,7 +332,7 @@
                   (setf (om-history-redo h) (rest stack)
                         (om-history-undo h) (cons cur (om-history-undo h))))
               ;; a new snapshot, not the one of STATE: the boxes that were kept may
-              ;; contain scores edited since then
+              ;; have been evaluated, or edited inside, since then
               (setf (om-history-cur h)
                     (cons (om-signature (get-elements (object pan))) (om-snapshot pan)))
               (ignore-errors (report-modifications (object pan)))
@@ -687,62 +696,48 @@ itself, or the one it was opened from); NIL = keep OM's undo."))
 
 
 ;;; Snapshots of patches (om-snapshot): the scores and curves in the boxes
-;;; Copying a large poly takes 0.3 s, and the snapshot is taken in a click: the
-;;; drag of a box started late. The copy made for the previous snapshot is used
-;;; again as long as the object is the same. Snapshots can share it: a restored
-;;; box always gets its own copy.
+;;; They are not copied: the boxes of a snapshot have the same objects as the boxes
+;;; of the patch. A large poly takes seconds to copy, and the snapshot is taken in
+;;; a click. Editing a score is not an undo step of the patch, so a box that undo
+;;; brings back must have its score as it is now: the same object is what is needed.
 
-(defvar *om-value-class-slots* (make-hash-table :test 'eq)
-  "As *om-undo-class-slots*, with the slots that om-value-state compares.")
-
-(defun om-value-state (value prev)
-  "om-undo-capture, but approx and mus-patch count too: a copy must have them."
-  (let ((*om-undo-ignored-slots* '(associated-box graphic-frame selected-p selected selected-bpf))
-        (*om-undo-class-slots* *om-value-class-slots*))
-    (om-undo-capture value prev)))
-
-(defun om-comparable-p (x)
-  "NIL if X contains something that could be modified without om-value-state seeing it."
+(defun om-shareable-p (x)
+  "Is the box value X a score, a curve, simple data, or a list of these? Other
+objects (sounds, arrays, texts...) are copied with their box."
   (loop while (consp x)
-        do (unless (om-comparable-p (pop x)) (return-from om-comparable-p nil)))
-  (typecase x
-    ((or symbol number string character) t)
-    (ompatch t)                       ; mus-patch: a copy has the same one, not a copy of it
-    (standard-object (or (om-color-p x) (om-undo-instance-p x)))
-    (t (or (om-point-p x) (om-color-p x)))))
+        do (unless (om-shareable-p (pop x)) (return-from om-shareable-p nil)))
+  (or (typep x '(or symbol number string character))
+      (om-undo-instance-p x)))
 
-(defun om-values-changed-p (pan boxes)
-  "Was a score or a curve of BOXES edited or replaced since the last snapshot?"
+(defun om-box-value (b)
+  "The value of the box B; for an instance box, the object of its instance."
+  (if (typep b 'OMBoxInstance)
+      (ignore-errors (instance (reference b)))
+      (ignore-errors (value b))))
+
+(defun om-box-values (boxes)
+  "The shared values of BOXES (NIL for the others)."
   (loop for b in boxes
-        for v = (ignore-errors (value b))
-        thereis (and (om-undo-instance-p v)
-                     (let ((old (assoc v (undo-values pan) :test 'eq)))
-                       (or (null old)
-                           (nth-value 1 (om-value-state v (second old))))))))
+        for v = (om-box-value b)
+        collect (and (om-shareable-p v) v)))
 
 (defun om-contents-changed-p (pan boxes)
-  "Did something change inside BOXES since the last snapshot?"
+  "Did something change inside BOXES, or was a value replaced, since the last snapshot?"
   (or (not (equalp (undo-inner pan) (om-inner-signature boxes)))
-      (om-values-changed-p pan (om-all-boxes boxes))))
+      (let ((old (undo-values pan)) (new (om-box-values (om-all-boxes boxes))))
+        (not (and (= (length old) (length new)) (every #'eql old new))))))
 
-(defun om-value-copies (pan boxes)
-  "List of (value . copy) for the scores and curves of BOXES. New copies only of
-those that changed since the previous call."
-  (let ((known (undo-values pan)) (new nil))  ; lists of (value state [copy]), no copy if not comparable
-    (dolist (b boxes)
-      (let ((v (ignore-errors (value b))))
-        (when (and (om-undo-instance-p v) (not (assoc v new :test 'eq)))
-          (let ((old (assoc v known :test 'eq)))
-            (multiple-value-bind (state changed) (om-value-state v (second old))
-              (push (cond ((not changed) old)
-                          ((loop for rec in (om-state-records state)
-                                 always (loop for i from 2 below (length rec)
-                                              always (om-comparable-p (svref rec i))))
-                           (list v state (eval (omng-copy v))))
-                          (t (list v state)))
-                    new))))))
-    (setf (undo-values pan) new)
-    (loop for e in new when (cddr e) collect (cons (first e) (third e)))))
+(defun om-detach-copy (b)
+  "Making the box B attached it to its class or function, which would keep it, and
+the score in it, forever. A box of a snapshot is not in a patch: detach it."
+  (let ((owner (ignore-errors
+                 (cond ((typep b 'OMBoxInstance) (class-of (instance (reference b))))
+                       ((typep b 'OMBoxEditCall)
+                        (if (symbolp (reference b)) (find-class (reference b) nil) (reference b)))
+                       ((eq (type-of b) 'OMBoxcall) (fdefinition (reference b)))))))
+    (when (and owner (not (typep owner 'ompatch)))
+      (ignore-errors
+        (setf (attached-objs owner) (remove b (attached-objs owner) :test #'eq :count 1))))))
 
 ;;; om loads its source files without compiling them. These functions run at
 ;;; every click and key: interpreted, a look at a large poly takes 2 s, not 15 ms.
@@ -750,6 +745,6 @@ those that changed since the previous call."
              om-undo-computed-slot-p om-undo-record om-undo-capture
              om-undo-equivalent-p om-undo-write
              om-edit-checkpoint om-edit-step om-in-object-p
-             om-value-state om-comparable-p om-values-changed-p om-value-copies
+             om-shareable-p om-box-value om-box-values om-detach-copy
              om-inner-signature om-all-boxes om-contents-changed-p))
   (unless (compiled-function-p (fdefinition f)) (compile f)))
